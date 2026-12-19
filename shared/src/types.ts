@@ -77,6 +77,13 @@ export interface DesktopIconConfig {
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
+export interface MarqueeBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface RemotePresence {
   clientId: number;
   userId: string;
@@ -85,6 +92,8 @@ export interface RemotePresence {
   x: number;
   y: number;
   visible: boolean;
+  marquee: MarqueeBox | null;
+  selectedIconIds: string[];
   updatedAt: number;
 }
 
@@ -166,6 +175,35 @@ export function sanitizeNickname(raw: unknown, fallback = 'Visitante98'): string
   if (typeof raw !== 'string') return fallback;
   const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NICKNAME_LENGTH);
   return cleaned || fallback;
+}
+
+export function sanitizeMarqueeBox(raw: unknown): MarqueeBox | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<MarqueeBox>;
+  const width = Math.round(clampNumber(obj.width, 0, 6000, 0));
+  const height = Math.round(clampNumber(obj.height, 0, 6000, 0));
+  if (width < 1 || height < 1) return null;
+  return {
+    left: Math.round(clampNumber(obj.left, 0, 6000, 0)),
+    top: Math.round(clampNumber(obj.top, 0, 6000, 0)),
+    width,
+    height,
+  };
+}
+
+export function sanitizeSelectedIconIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (!clean || clean.length > 64 || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+    if (result.length >= MAX_DESKTOP_ICONS) break;
+  }
+  return result;
 }
 
 export function sanitizeImageUrl(
