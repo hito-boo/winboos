@@ -75,6 +75,26 @@ export interface DesktopIconConfig {
   y: number;
 }
 
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
+
+export interface RemotePresence {
+  clientId: number;
+  userId: string;
+  nickname: string;
+  cursor: CursorConfig;
+  x: number;
+  y: number;
+  visible: boolean;
+  updatedAt: number;
+}
+
+export const YDOC_KEYS = {
+  WALLPAPER: 'wallpaper',
+  WINDOWS: 'windows',
+  ICONS: 'icons',
+  SCRATCHPAD: 'scratchpad',
+} as const;
+
 export const WIN98_DEFAULT_DESKTOP_COLOR = '#008080';
 
 export const WIN98_COLOR_PALETTE: readonly string[] = [
