@@ -8,11 +8,14 @@ import {
   YDOC_KEYS,
   clampNumber,
   sanitizeCursorConfig,
+  sanitizeMarqueeBox,
   sanitizeNickname,
+  sanitizeSelectedIconIds,
   sanitizeWallpaperConfig,
   type ConnectionStatus,
   type CursorConfig,
   type DesktopIconConfig,
+  type MarqueeBox,
   type RemotePresence,
   type WallpaperConfig,
   type WindowConfig,
@@ -26,6 +29,8 @@ interface AwarenessUserState {
   x: number;
   y: number;
   visible: boolean;
+  marquee: MarqueeBox | null;
+  selectedIconIds: string[];
   updatedAt: number;
 }
 
@@ -161,8 +166,14 @@ export class RoomSyncSession {
 
   private localProfile: { userId: string; nickname: string; cursor: CursorConfig };
   private pointerState = { x: 0, y: 0, visible: false };
+  private selectionState: { marquee: MarqueeBox | null; selectedIconIds: string[] } = {
+    marquee: null,
+    selectedIconIds: [],
+  };
   private lastPointerFlushAt = 0;
   private pointerTimer: number | null = null;
+  private lastSelectionFlushAt = 0;
+  private selectionTimer: number | null = null;
 
   private pendingWindowWrites = new Map<string, WindowConfig>();
   private lastWindowFlushAt = 0;
@@ -315,10 +326,14 @@ export class RoomSyncSession {
       x: this.pointerState.x,
       y: this.pointerState.y,
       visible: this.pointerState.visible,
+      marquee: this.selectionState.marquee ? { ...this.selectionState.marquee } : null,
+      selectedIconIds: [...this.selectionState.selectedIconIds],
       updatedAt: Date.now(),
     };
     this.provider.awareness.setLocalState(payload);
-    this.lastPointerFlushAt = performance.now();
+    const now = performance.now();
+    this.lastPointerFlushAt = now;
+    this.lastSelectionFlushAt = now;
   }
 
   public getRemotePresences(): RemotePresence[] {
@@ -342,6 +357,8 @@ export class RoomSyncSession {
         x: Math.round(clampNumber(state.x, -500, 10_000, 0)),
         y: Math.round(clampNumber(state.y, -500, 10_000, 0)),
         visible: Boolean(state.visible),
+        marquee: sanitizeMarqueeBox(state.marquee),
+        selectedIconIds: sanitizeSelectedIconIds(state.selectedIconIds),
         updatedAt: typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) ? state.updatedAt : Date.now(),
       });
     });
@@ -390,6 +407,41 @@ export class RoomSyncSession {
     if (this.pointerTimer === null) {
       this.pointerTimer = window.setTimeout(() => {
         this.pointerTimer = null;
+        this.pushLocalAwarenessNow();
+      }, POINTER_THROTTLE_MS - elapsed);
+    }
+  }
+
+  public updateLocalSelection(marquee: MarqueeBox | null, selectedIconIds: string[]): void {
+    if (this.destroyed) return;
+    const nextMarquee = sanitizeMarqueeBox(marquee);
+    const nextSelected = sanitizeSelectedIconIds(selectedIconIds);
+    this.selectionState = { marquee: nextMarquee, selectedIconIds: nextSelected };
+
+    // Flush immediately when releasing marquee or making discrete icon selections
+    if (!nextMarquee) {
+      if (this.selectionTimer !== null) {
+        window.clearTimeout(this.selectionTimer);
+        this.selectionTimer = null;
+      }
+      this.pushLocalAwarenessNow();
+      return;
+    }
+
+    const now = performance.now();
+    const elapsed = now - this.lastSelectionFlushAt;
+    if (elapsed >= POINTER_THROTTLE_MS) {
+      if (this.selectionTimer !== null) {
+        window.clearTimeout(this.selectionTimer);
+        this.selectionTimer = null;
+      }
+      this.pushLocalAwarenessNow();
+      return;
+    }
+
+    if (this.selectionTimer === null) {
+      this.selectionTimer = window.setTimeout(() => {
+        this.selectionTimer = null;
         this.pushLocalAwarenessNow();
       }, POINTER_THROTTLE_MS - elapsed);
     }
@@ -555,6 +607,10 @@ export class RoomSyncSession {
     if (this.pointerTimer !== null) {
       window.clearTimeout(this.pointerTimer);
       this.pointerTimer = null;
+    }
+    if (this.selectionTimer !== null) {
+      window.clearTimeout(this.selectionTimer);
+      this.selectionTimer = null;
     }
     if (this.windowFlushTimer !== null) {
       window.clearTimeout(this.windowFlushTimer);

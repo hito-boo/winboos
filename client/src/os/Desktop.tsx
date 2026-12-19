@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { DesktopIconConfig } from '@winboos/shared';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { DesktopIconConfig, MarqueeBox, RemotePresence } from '@winboos/shared';
 import type { AppId } from '../apps/registry';
 import { WinIcon } from '../assets/icons';
 import { useOS } from './store';
@@ -9,13 +9,6 @@ import { WindowManager } from './WindowManager';
 interface ContextMenuState {
   x: number;
   y: number;
-}
-
-interface MarqueeRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
 }
 
 interface DesktopProps {
@@ -39,17 +32,40 @@ function rectsIntersect(
   );
 }
 
+function getRemoteAccentColor(hex: string): string {
+  const lower = hex.toLowerCase();
+  // Pure white/black cursor colors are hard to distinguish as translucent fills, so fall back to retro cyan/navy
+  if (lower === '#ffffff' || lower === '#000000') {
+    return '#1084d0';
+  }
+  return hex;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(16, 132, 208, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+    return `rgba(16, 132, 208, ${alpha})`;
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const {
     wallpaper,
     desktopIcons,
+    remoteUsers,
     openApp,
     arrangeDesktopIcons,
     moveDesktopIcons,
+    updateLocalSelection,
   } = useOS();
 
   const [selectedIconIds, setSelectedIconIds] = useState<string[]>([]);
-  const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
+  const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -58,10 +74,41 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   iconsRef.current = desktopIcons;
   const lastTouchTapRef = useRef<{ iconId: string; time: number } | null>(null);
 
+  // Sync local marquee box and icon selection in real time via Awareness
+  useEffect(() => {
+    updateLocalSelection(marquee, selectedIconIds);
+  }, [marquee, selectedIconIds, updateLocalSelection]);
+
+  useEffect(() => {
+    return () => {
+      updateLocalSelection(null, []);
+    };
+  }, [updateLocalSelection]);
+
+  const remoteSelectionsByIcon = useMemo(() => {
+    const map = new Map<string, RemotePresence[]>();
+    for (const remote of remoteUsers) {
+      if (!remote.selectedIconIds || remote.selectedIconIds.length === 0) continue;
+      for (const iconId of remote.selectedIconIds) {
+        const list = map.get(iconId);
+        if (list) {
+          list.push(remote);
+        } else {
+          map.set(iconId, [remote]);
+        }
+      }
+    }
+    return map;
+  }, [remoteUsers]);
+
+  const remoteMarquees = useMemo(
+    () => remoteUsers.filter((remote) => remote.marquee !== null),
+    [remoteUsers],
+  );
+
   useEffect(() => {
     const closeMenu = (e: Event) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('.w98-context-menu')) return;
+      if (e.target instanceof Element && e.target.closest('.w98-context-menu')) return;
       setContextMenu(null);
     };
     window.addEventListener('pointerdown', closeMenu);
@@ -140,7 +187,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       draggingMarquee = true;
       clearLongPress();
 
-      const nextBox: MarqueeRect = {
+      const nextBox: MarqueeBox = {
         left: Math.min(startX, curX),
         top: Math.min(startY, curY),
         width: Math.abs(dx),
@@ -305,12 +352,42 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     >
       {desktopIcons.map((icon) => {
         const isSelected = selectedIconIds.includes(icon.id);
+        const remoteSelectors = remoteSelectionsByIcon.get(icon.id) ?? [];
+        const isRemoteSelected = remoteSelectors.length > 0;
+        const primaryRemote = remoteSelectors[0];
+        const remoteAccent = primaryRemote
+          ? getRemoteAccentColor(primaryRemote.cursor.fillColor)
+          : undefined;
+        const remoteBadgeText =
+          remoteSelectors.length === 1
+            ? primaryRemote.nickname
+            : remoteSelectors.length > 1
+              ? `${primaryRemote.nickname} +${remoteSelectors.length - 1}`
+              : null;
+
         return (
           <button
             key={icon.id}
             type="button"
-            className={`desktop-icon ${isSelected ? 'is-selected' : ''}`}
-            style={{ left: icon.x, top: icon.y }}
+            className={`desktop-icon ${isSelected ? 'is-selected' : ''} ${
+              isRemoteSelected ? 'is-remote-selected' : ''
+            }`}
+            style={{
+              left: icon.x,
+              top: icon.y,
+              ...(isRemoteSelected && remoteAccent
+                ? {
+                    borderColor: remoteAccent,
+                    backgroundColor: hexToRgba(remoteAccent, 0.22),
+                  }
+                : undefined),
+            }}
+            data-remote-selected={isRemoteSelected ? 'true' : undefined}
+            title={
+              isRemoteSelected
+                ? `${icon.label} (selecionado por ${remoteSelectors.map((r) => r.nickname).join(', ')})`
+                : icon.label
+            }
             onPointerDown={handleIconPointerDown(icon)}
             onDoubleClick={(e) => {
               e.stopPropagation();
@@ -322,11 +399,39 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
               }
             }}
           >
+            {remoteBadgeText && (
+              <span className="desktop-icon-remote-tag" aria-hidden="true">
+                {remoteBadgeText}
+              </span>
+            )}
             <span className="desktop-icon-art">
               <WinIcon name={icon.icon} size={32} />
             </span>
             <span className="desktop-icon-label">{icon.label}</span>
           </button>
+        );
+      })}
+
+      {remoteMarquees.map((remote) => {
+        const box = remote.marquee!;
+        const accent = getRemoteAccentColor(remote.cursor.fillColor);
+        return (
+          <div
+            key={`remote-marquee-${remote.clientId}`}
+            className="desktop-marquee is-remote"
+            data-remote-marquee-owner={remote.nickname}
+            aria-hidden="true"
+            style={{
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              height: box.height,
+              borderColor: accent,
+              backgroundColor: hexToRgba(accent, 0.2),
+            }}
+          >
+            <span className="desktop-marquee-label">{remote.nickname}</span>
+          </div>
         );
       })}
 

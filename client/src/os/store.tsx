@@ -20,6 +20,7 @@ import {
   type ConnectionStatus,
   type CursorConfig,
   type DesktopIconConfig,
+  type MarqueeBox,
   type RemotePresence,
   type UserProfile,
   type WallpaperConfig,
@@ -198,6 +199,7 @@ interface OSContextValue {
   setWallpaper: (config: WallpaperConfig) => void;
   setCursorConfig: (config: CursorConfig) => void;
   updateLocalPointer: (x: number, y: number, visible: boolean) => void;
+  updateLocalSelection: (marquee: MarqueeBox | null, selectedIconIds: string[]) => void;
   updateSession: (
     nickname: string,
     roomCode: string,
@@ -599,6 +601,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     syncRef.current?.updateLocalPointer(x, y, visible);
   }, []);
 
+  const updateLocalSelection = useCallback(
+    (marquee: MarqueeBox | null, selectedIconIds: string[]) => {
+      syncRef.current?.updateLocalSelection(marquee, selectedIconIds);
+    },
+    [],
+  );
+
   const updateSession = useCallback(
     (nickname: string, rawRoomCode: string, options?: { openSharePopup?: boolean }) => {
       const cleanRoom = sanitizeRoomCode(rawRoomCode) || generateRoomCode();
@@ -721,6 +730,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setWallpaper,
       setCursorConfig,
       updateLocalPointer,
+      updateLocalSelection,
       updateSession,
       dismissSharePopup,
       logoutToLoginScreen,
@@ -753,6 +763,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setWallpaper,
       setCursorConfig,
       updateLocalPointer,
+      updateLocalSelection,
       updateSession,
       dismissSharePopup,
       logoutToLoginScreen,
