@@ -14,8 +14,9 @@ const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const ROOM_CLEANUP_GRACE_MS = 5 * 60_000;
 
-const MAX_WS_PAYLOAD_BYTES = Number(process.env.MAX_WS_PAYLOAD_BYTES ?? 1024 * 1024); // 1 MiB
-const MAX_ROOM_DOC_BYTES = Number(process.env.MAX_ROOM_DOC_BYTES ?? 2 * 1024 * 1024); // 2 MiB
+const MAX_WS_PAYLOAD_BYTES = Number(process.env.MAX_WS_PAYLOAD_BYTES ?? 2 * 1024 * 1024); // 2 MiB
+const MAX_ROOM_DOC_BYTES = Number(process.env.MAX_ROOM_DOC_BYTES ?? 4 * 1024 * 1024); // 4 MiB
+const MAX_AWARENESS_PAYLOAD_BYTES = Number(process.env.MAX_AWARENESS_PAYLOAD_BYTES ?? 200 * 1024); // 200 KB
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 200);
 const MAX_CONNS_PER_ROOM = Number(process.env.MAX_CONNS_PER_ROOM ?? 40);
 const MAX_CONNS_PER_IP = Number(process.env.MAX_CONNS_PER_IP ?? 15);
@@ -351,8 +352,8 @@ function handleMessage(room: RoomSession, conn: WebSocket, meta: ConnectionMeta,
       }
 
       case MESSAGE_AWARENESS: {
-        // Awareness payloads carry cursor & presence metadata; cap to 80 KB
-        if (message.byteLength > 80 * 1024) {
+        // Awareness payloads carry cursor & presence metadata (including animated GIF cursors up to ~120 KB)
+        if (message.byteLength > MAX_AWARENESS_PAYLOAD_BYTES) {
           return;
         }
         const update = decoding.readVarUint8Array(decoder);
@@ -404,7 +405,7 @@ const server = http.createServer((req, res) => {
       JSON.stringify({
         status: 'ok',
         service: 'winboos-server',
-        version: '0.2.1',
+        version: '0.2.2',
         activeRooms: rooms.size,
         totalConnections: getTotalConnections(),
       }),
@@ -413,7 +414,7 @@ const server = http.createServer((req, res) => {
   }
 
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Winboos 98 Server v0.2.1 - WebSocket + Yjs ativo.\n');
+  res.end('Winboos 98 Server v0.2.2 - WebSocket + Yjs ativo.\n');
 });
 
 const wss = new WebSocketServer({
@@ -539,6 +540,6 @@ wss.on('close', () => {
 
 server.listen(PORT, () => {
   console.log(
-    `[winboos-server] v0.2.1 listening on http://localhost:${PORT} (ws://localhost:${PORT}/<roomCode>)`,
+    `[winboos-server] v0.2.2 listening on http://localhost:${PORT} (ws://localhost:${PORT}/<roomCode>)`,
   );
 });

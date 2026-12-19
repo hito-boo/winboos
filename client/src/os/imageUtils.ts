@@ -1,6 +1,8 @@
 import {
   MAX_CURSOR_DATA_URL_LENGTH,
+  MAX_CURSOR_GIF_BYTES,
   MAX_WALLPAPER_DATA_URL_LENGTH,
+  MAX_WALLPAPER_GIF_BYTES,
   sanitizeImageUrl,
 } from '@winboos/shared';
 
@@ -18,6 +20,37 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
     };
     img.src = objectUrl;
   });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Falha ao ler arquivo de imagem.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo de imagem.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function hasValidGifSignature(file: File): Promise<boolean> {
+  try {
+    const headerBuf = await file.slice(0, 6).arrayBuffer();
+    if (headerBuf.byteLength < 6) return false;
+    const bytes = new Uint8Array(headerBuf);
+    const header = String.fromCharCode(...bytes);
+    return header === 'GIF87a' || header === 'GIF89a';
+  } catch {
+    return false;
+  }
+}
+
+function isGifFile(file: File): boolean {
+  return file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
 }
 
 function renderCanvasDataUrl(
@@ -52,6 +85,29 @@ function renderCanvasDataUrl(
 }
 
 export async function optimizeWallpaperImage(file: File, maxDimension = 1280): Promise<string> {
+  // Preserve all animation frames for GIF files
+  if (isGifFile(file)) {
+    const validGif = await hasValidGifSignature(file);
+    if (!validGif) {
+      throw new Error('Arquivo GIF inválido ou corrompido.');
+    }
+    if (file.size > MAX_WALLPAPER_GIF_BYTES) {
+      throw new Error(
+        'GIFs enviados por Upload devem ter até 1 MB. Para GIFs maiores, cole um link https://...gif em URL da imagem.',
+      );
+    }
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const safeGif = sanitizeImageUrl(rawDataUrl, {
+      maxDataUrlLength: MAX_WALLPAPER_DATA_URL_LENGTH,
+    });
+    if (!safeGif) {
+      throw new Error(
+        'Não foi possível carregar este GIF. Tente um GIF menor ou cole uma URL https://...gif.',
+      );
+    }
+    return safeGif;
+  }
+
   const img = await loadImageFromFile(file);
 
   const attempts: ReadonlyArray<{ dim: number; quality: number }> = [
@@ -75,6 +131,29 @@ export async function optimizeWallpaperImage(file: File, maxDimension = 1280): P
 }
 
 export async function optimizeCursorImage(file: File, maxDimension = 64): Promise<string> {
+  // Preserve all animation frames for GIF cursors
+  if (isGifFile(file)) {
+    const validGif = await hasValidGifSignature(file);
+    if (!validGif) {
+      throw new Error('Arquivo GIF inválido ou corrompido.');
+    }
+    if (file.size > MAX_CURSOR_GIF_BYTES) {
+      throw new Error(
+        'GIFs de cursor por Upload devem ter até 120 KB. Para GIFs maiores, cole um link https://...gif em URL da imagem.',
+      );
+    }
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const safeGif = sanitizeImageUrl(rawDataUrl, {
+      maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH,
+    });
+    if (!safeGif) {
+      throw new Error(
+        'Não foi possível carregar este GIF de cursor. Tente um GIF menor ou cole uma URL https://...gif.',
+      );
+    }
+    return safeGif;
+  }
+
   const img = await loadImageFromFile(file);
 
   const attempts = [maxDimension, 48, 32];

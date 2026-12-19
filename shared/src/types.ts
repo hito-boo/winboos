@@ -100,8 +100,10 @@ export const MAX_SCRATCHPAD_CHARS = 50_000;
 export const MAX_SHARED_WINDOWS = 20;
 export const MAX_DESKTOP_ICONS = 64;
 export const MAX_SHARED_ZINDEX = 8000;
-export const MAX_WALLPAPER_DATA_URL_LENGTH = 700_000;
-export const MAX_CURSOR_DATA_URL_LENGTH = 64_000;
+export const MAX_WALLPAPER_DATA_URL_LENGTH = 1_450_000;
+export const MAX_CURSOR_DATA_URL_LENGTH = 175_000;
+export const MAX_WALLPAPER_GIF_BYTES = 1024 * 1024; // 1 MB
+export const MAX_CURSOR_GIF_BYTES = 120 * 1024; // 120 KB
 export const MAX_IMAGE_HTTP_URL_LENGTH = 2048;
 
 const VALID_CURSOR_PRESETS: ReadonlySet<CursorPresetId> = new Set([
