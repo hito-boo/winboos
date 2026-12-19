@@ -1,0 +1,328 @@
+import React, { useRef, useState } from 'react';
+import {
+  DEFAULT_CURSOR_CONFIG,
+  type CursorConfig,
+  type CursorPresetId,
+  type CursorTrailType,
+} from '@winboos/shared';
+import { TrailVisuals, useCursorTrailController } from '../../os/CursorLayer';
+import { WinSelect } from '../../os/WinSelect';
+import { CURSOR_PRESETS, CursorGraphic, getCursorHotspotOffset } from '../../os/cursors';
+import { useOS } from '../../os/store';
+import type { AppComponentProps } from '../logon/LogonApp';
+
+const TRAIL_OPTIONS: readonly { value: CursorTrailType; label: string }[] = [
+  { value: 'none', label: 'Sem rastro (Padrão)' },
+  { value: 'classic-win98', label: 'Clássico Win98 (Fantasmas)' },
+  { value: 'sparkles', label: 'Brilhos / Pixels' },
+  { value: 'ribbon', label: 'Fita / Linha' },
+];
+
+export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
+  const { userProfile, setCursorConfig } = useOS();
+  const [draft, setDraft] = useState<CursorConfig>(() => ({ ...userProfile.cursor }));
+  const [isHoveringPreview, setIsHoveringPreview] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewCursorRef = useRef<HTMLDivElement | null>(null);
+
+  const { points: previewPoints, pushPoint, clearTrail } = useCursorTrailController(draft);
+  const hotspot = getCursorHotspotOffset(draft);
+
+  const handlePresetChange = (preset: CursorPresetId) => {
+    setUploadError(null);
+    setDraft((prev) => ({ ...prev, preset }));
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Envie uma imagem válida (PNG, SVG, GIF ou WebP).');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      setUploadError('Use uma imagem de cursor menor que 1 MB.');
+      return;
+    }
+    setUploadError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setDraft((prev) => ({
+          ...prev,
+          preset: 'custom-image',
+          customImageUrl: reader.result as string,
+        }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleApply = () => {
+    setCursorConfig(draft);
+  };
+
+  const handleOk = () => {
+    setCursorConfig(draft);
+    onClose();
+  };
+
+  const handleReset = () => {
+    setUploadError(null);
+    setDraft({ ...DEFAULT_CURSOR_CONFIG });
+  };
+
+  const handlePreviewMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (!isHoveringPreview) {
+      setIsHoveringPreview(true);
+    }
+    if (previewCursorRef.current) {
+      previewCursorRef.current.style.transform = `translate3d(${x - hotspot.x}px, ${y - hotspot.y}px, 0)`;
+    }
+    pushPoint(x, y);
+  };
+
+  const handlePreviewLeave = () => {
+    setIsHoveringPreview(false);
+    clearTrail();
+  };
+
+  return (
+    <div className="w98-col" style={{ height: '100%' }}>
+      {/* Live interactive preview box */}
+      <fieldset className="w98-fieldset">
+        <legend>Pré-visualização ao vivo (mova o mouse aqui dentro)</legend>
+        <div
+          className="cursor-preview-box"
+          data-cursor-preview-zone="true"
+          onPointerMove={handlePreviewMove}
+          onPointerLeave={handlePreviewLeave}
+        >
+          <TrailVisuals config={draft} points={previewPoints} hotspot={hotspot} />
+          <div
+            ref={previewCursorRef}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              willChange: 'transform',
+              display: isHoveringPreview ? 'block' : 'none',
+              pointerEvents: 'none',
+            }}
+          >
+            <CursorGraphic config={draft} />
+          </div>
+          {!isHoveringPreview && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                color: '#ffffff',
+                textShadow: '1px 1px 0 #000',
+                pointerEvents: 'none',
+              }}
+            >
+              <CursorGraphic config={draft} />
+              <span>Passe o mouse aqui para testar o cursor e o rastro</span>
+            </div>
+          )}
+        </div>
+      </fieldset>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {/* Left: Presets & Custom Image */}
+        <fieldset className="w98-fieldset">
+          <legend>Formato do Cursor</legend>
+          <div className="w98-col" style={{ gap: 6 }}>
+            <div
+              className="w98-list-box"
+              style={{ height: 152 }}
+              role="listbox"
+              aria-label="Presets de cursor"
+            >
+              {CURSOR_PRESETS.map((p) => {
+                const selected = draft.preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className={`w98-list-item ${selected ? 'is-selected' : ''}`}
+                    onClick={() => handlePresetChange(p.id)}
+                  >
+                    <span style={{ width: 18, display: 'inline-flex', justifyContent: 'center' }}>
+                      <CursorGraphic config={{ ...draft, preset: p.id }} sizeOverride={15} />
+                    </span>
+                    <span>{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w98-row" style={{ gap: 4 }}>
+              <input
+                type="url"
+                className="w98-input"
+                style={{ flex: 1, minWidth: 0 }}
+                placeholder="URL de imagem..."
+                value={
+                  draft.customImageUrl && !draft.customImageUrl.startsWith('data:')
+                    ? draft.customImageUrl
+                    : ''
+                }
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    preset: e.target.value.trim() ? 'custom-image' : prev.preset,
+                    customImageUrl: e.target.value,
+                  }))
+                }
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+              />
+              <button
+                type="button"
+                className="w98-btn w98-btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Upload...
+              </button>
+            </div>
+            {uploadError && <div style={{ color: '#a00000' }}>{uploadError}</div>}
+          </div>
+        </fieldset>
+
+        {/* Right: Colors, Size & Trail */}
+        <fieldset className="w98-fieldset">
+          <legend>Aparência e Rastro</legend>
+          <div className="w98-col" style={{ gap: 6 }}>
+            <div className="w98-row" style={{ justifyContent: 'space-between' }}>
+              <label className="w98-row" style={{ gap: 4 }}>
+                <span>Cor:</span>
+                <input
+                  type="color"
+                  value={draft.fillColor}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, fillColor: e.target.value }))}
+                  style={{ width: 32, height: 20, padding: 0, border: '1px solid #000' }}
+                />
+              </label>
+
+              <label className="w98-row" style={{ gap: 4 }}>
+                <span>Borda:</span>
+                <input
+                  type="color"
+                  value={draft.strokeColor}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, strokeColor: e.target.value }))}
+                  style={{ width: 32, height: 20, padding: 0, border: '1px solid #000' }}
+                />
+              </label>
+            </div>
+
+            <label className="w98-col" style={{ gap: 2 }}>
+              <div className="w98-row" style={{ justifyContent: 'space-between' }}>
+                <span>Espessura da borda:</span>
+                <span>{draft.strokeWidth.toFixed(1)}px</span>
+              </div>
+              <input
+                type="range"
+                className="w98-range"
+                min={0}
+                max={3.5}
+                step={0.5}
+                value={draft.strokeWidth}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, strokeWidth: Number(e.target.value) }))
+                }
+              />
+            </label>
+
+            <label className="w98-col" style={{ gap: 2 }}>
+              <div className="w98-row" style={{ justifyContent: 'space-between' }}>
+                <span>Tamanho:</span>
+                <span>{draft.size}px</span>
+              </div>
+              <input
+                type="range"
+                className="w98-range"
+                min={16}
+                max={48}
+                step={2}
+                value={draft.size}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, size: Number(e.target.value) }))
+                }
+              />
+            </label>
+
+            <div className="w98-col" style={{ gap: 3 }}>
+              <span>Efeito de rastro:</span>
+              <WinSelect
+                ariaLabel="Efeito de rastro do cursor"
+                value={draft.trail}
+                options={TRAIL_OPTIONS}
+                onChange={(nextTrail) =>
+                  setDraft((prev) => ({ ...prev, trail: nextTrail }))
+                }
+              />
+            </div>
+
+            <label className="w98-col" style={{ gap: 2 }}>
+              <div className="w98-row" style={{ justifyContent: 'space-between' }}>
+                <span>Intensidade do rastro:</span>
+                <span>{draft.trailIntensity}/10</span>
+              </div>
+              <input
+                type="range"
+                className="w98-range"
+                min={1}
+                max={10}
+                step={1}
+                disabled={draft.trail === 'none'}
+                value={draft.trailIntensity}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, trailIntensity: Number(e.target.value) }))
+                }
+              />
+            </label>
+          </div>
+        </fieldset>
+      </div>
+
+      <div
+        className="w98-row"
+        style={{ justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6 }}
+      >
+        <button type="button" className="w98-btn" onClick={handleReset}>
+          Padrão Win98
+        </button>
+
+        <div className="w98-row" style={{ gap: 6 }}>
+          <button type="button" className="w98-btn is-default" onClick={handleOk}>
+            OK
+          </button>
+          <button type="button" className="w98-btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="w98-btn" onClick={handleApply}>
+            Aplicar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
