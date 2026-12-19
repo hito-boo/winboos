@@ -1,6 +1,14 @@
 node_modules
 dist
+*.tsbuildinfo
 .DS_Store
 *.log
 .env
 .env.local
+
+# Contexto de IA e documentos locais
+GEMINI.md
+AGENTS.md
+CLAUDE.md
+.gemini/
+docs/
