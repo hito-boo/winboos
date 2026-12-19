@@ -1,12 +1,12 @@
-# Winboos 98 (`v0.2.1`)
+# Winboos 98 (`v0.2.2`)
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.1`** (Motor Colaborativo em Tempo Real & Hardening de Segurança).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.2`** (Padronização de UI & Suporte a GIF Animado).
 
 ---
 
-## O que já existe até a `v0.2.1`
+## O que já existe até a `v0.2.2`
 
 - **Motor Colaborativo em Tempo Real & Segurança (WebSockets + Yjs):**
   - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma, grace period de 5 minutos, validação de `Origin` (anti-CSWSH), limites de payload/documento/conexões/rate limit e cabeçalhos HTTP defensivos.
@@ -39,6 +39,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - [x] **`v0.1.0` - Fundação, SO Win98 e Personalização:** Monorepo, área de trabalho, gerenciador de janelas, tela preta de login, vídeo/wallpaper, cursor customizável com rastros, seleção múltipla e janelas do sistema.
 - [x] **`v0.2.0` - Motor Colaborativo em Tempo Real:** Servidor WebSocket + Yjs, sincronização ao vivo do ambiente da sala (wallpaper, janelas colaborativas, ícones e Mural da Sala) e presença multiusuário (cursores customizados, rastros, notificações e lista de participantes online).
 - [x] **`v0.2.1` - Hardening de Segurança:** Limites de payload/conexões/rate limit e proteção anti-CSWSH no servidor, validação de schema Yjs/Awareness, sanitização de URLs (`https://` + `no-referrer`), compressão adaptativa de imagens até 15 MB e códigos de sala com entropia criptográfica.
+- [x] **`v0.2.2` - Padronização de UI & Suporte a GIF Animado:** Nomenclatura e rodapés padronizados entre *Propriedades de Vídeo* e *Propriedades de Cursor* (`Upload...`, `Imagem Personalizada`, `Restaurar Padrão`) e preservação completa de frames de GIF animado em uploads e URLs `https://`.
 - [ ] **`v0.3.0` - Mini-Apps Colaborativos:** Bloco de Notas / Post-its no Desktop, Paint compartilhado e Chat retrô estilo MSN/mIRC.
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 
