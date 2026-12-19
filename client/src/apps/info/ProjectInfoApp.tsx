@@ -12,8 +12,8 @@ const FEATURES = [
     desc: 'Papéis de parede retrô ou enviados por você, além de cursores personalizados com presets, cores e rastros.',
   },
   {
-    name: 'Salas Colaborativas (Em breve)',
-    desc: 'Ambiente compartilhado por link para ver janelas, wallpaper e cursores dos amigos em tempo real.',
+    name: 'Salas Colaborativas em Tempo Real',
+    desc: 'Ambiente compartilhado por link via WebSockets + Yjs para ver janelas, wallpaper, ícones e cursores dos amigos ao vivo.',
   },
   {
     name: 'Mini-Apps Sociais (Em breve)',

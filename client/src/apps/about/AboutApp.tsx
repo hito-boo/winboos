@@ -1,12 +1,34 @@
 import React from 'react';
 import { WinIcon } from '../../assets/icons';
+import { CursorGraphic } from '../../os/cursors';
 import { useOS } from '../../os/store';
 import type { AppComponentProps } from '../logon/LogonApp';
 
+const STATUS_LABELS = {
+  connected: 'Conectado em tempo real',
+  connecting: 'Conectando ao servidor...',
+  reconnecting: 'Reconectando à sala...',
+  offline: 'Desconectado (offline)',
+} as const;
+
 export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
-  const { userProfile, windows, openApp } = useOS();
+  const { userProfile, windows, remoteUsers, connectionStatus, openApp } = useOS();
 
   const currentUserName = userProfile.nickname || 'Visitante98';
+  const participants = [
+    {
+      key: 'local-user',
+      nickname: currentUserName,
+      cursor: userProfile.cursor,
+      isLocal: true,
+    },
+    ...remoteUsers.map((remote) => ({
+      key: `remote-${remote.clientId}`,
+      nickname: remote.nickname,
+      cursor: remote.cursor,
+      isLocal: false,
+    })),
+  ];
 
   return (
     <div className="w98-col" style={{ height: '100%', gap: 10 }}>
@@ -23,7 +45,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div>
           <div style={{ fontSize: 15, fontWeight: 'bold' }}>Winboos 98</div>
           <div style={{ fontSize: 11, opacity: 0.92 }}>
-            Desktop Retrô Colaborativo - v0.1.0 (Fundação &amp; Personalização)
+            Desktop Retrô Colaborativo - v0.2.0 (Motor Colaborativo em Tempo Real)
           </div>
         </div>
       </div>
@@ -37,38 +59,67 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
           <div>
             <strong>Sala atual:</strong> #{userProfile.roomCode}
           </div>
+          <div className="w98-row" style={{ gap: 6 }}>
+            <strong>Conexão:</strong>
+            <span className={`w98-status-led is-${connectionStatus}`} aria-hidden="true" />
+            <span>{STATUS_LABELS[connectionStatus]}</span>
+          </div>
           <div>
             <strong>Janelas abertas:</strong> {windows.length} (
             {windows.filter((w) => w.scope === 'shared').length} compartilhadas,{' '}
             {windows.filter((w) => w.scope === 'local').length} locais)
           </div>
-          <div>
-            <strong>Escopo desta janela:</strong> Local
-          </div>
         </div>
       </fieldset>
 
-      <fieldset className="w98-fieldset">
-        <legend>Usuários na Sala (1 online)</legend>
-        <div className="w98-col" style={{ gap: 6 }}>
+      <fieldset className="w98-fieldset" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <legend>Usuários na Sala ({participants.length} online)</legend>
+        <div className="w98-col" style={{ gap: 6, flex: 1 }}>
           <div
             className="w98-list-box"
-            style={{ height: 76 }}
+            style={{ minHeight: 84, flex: 1 }}
             role="list"
             aria-label="Usuários presentes na sala"
           >
-            <div className="w98-list-item is-selected" role="listitem">
-              <WinIcon name="users" size={14} />
-              <span>{currentUserName} (Você)</span>
-            </div>
+            {participants.map((person) => (
+              <div
+                key={person.key}
+                className={`w98-list-item ${person.isLocal ? 'is-selected' : ''}`}
+                role="listitem"
+              >
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <CursorGraphic config={person.cursor} sizeOverride={15} />
+                </span>
+                <span>
+                  {person.nickname}
+                  {person.isLocal ? ' (Você)' : ''}
+                </span>
+              </div>
+            ))}
           </div>
           <span style={{ color: '#404040', fontSize: 10 }}>
-            Lista em tempo real com todos os participantes online será conectada na v0.2.0.
+            Presença sincronizada ao vivo via WebSockets + Yjs Awareness.
           </span>
         </div>
       </fieldset>
 
-      <div className="w98-row" style={{ flexWrap: 'wrap' }}>
+      <div className="w98-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <button
+          type="button"
+          className="w98-btn"
+          onClick={() => openApp('room-board')}
+        >
+          Mural da Sala
+        </button>
         <button
           type="button"
           className="w98-btn"

@@ -12,7 +12,8 @@ export type IconName =
   | 'restore'
   | 'close'
   | 'users'
-  | 'refresh';
+  | 'refresh'
+  | 'board';
 
 interface WinIconProps {
   name: IconName | string;
@@ -141,6 +142,18 @@ export const WinIcon: React.FC<WinIconProps> = ({ name, size = 16 }) => {
         <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges">
           <path d="M12 5 A5 5 0 1 0 13 9" fill="none" stroke="#000" strokeWidth="1.8" />
           <polygon points="10,2 14,5 10,7" fill="#000" />
+        </svg>
+      );
+
+    case 'board':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <rect x="4" y="4" width="24" height="24" fill="#ffffc8" stroke="#000000" strokeWidth="2" />
+          <rect x="4" y="4" width="24" height="5" fill="#000080" />
+          <rect x="8" y="12" width="16" height="2" fill="#404040" />
+          <rect x="8" y="16" width="13" height="2" fill="#404040" />
+          <rect x="8" y="20" width="15" height="2" fill="#404040" />
+          <rect x="20" y="22" width="6" height="4" fill="#ff5555" stroke="#000" strokeWidth="1" />
         </svg>
       );
 

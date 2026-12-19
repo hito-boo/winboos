@@ -5,13 +5,15 @@ import { CursorSettingsApp } from './cursor-settings/CursorSettingsApp';
 import { DisplayPropertiesApp } from './display-properties/DisplayPropertiesApp';
 import { ProjectInfoApp } from './info/ProjectInfoApp';
 import { LogonApp, type AppComponentProps } from './logon/LogonApp';
+import { RoomBoardApp } from './room-board/RoomBoardApp';
 
 export type AppId =
   | 'logon'
   | 'display-properties'
   | 'cursor-settings'
   | 'about'
-  | 'project-info';
+  | 'project-info'
+  | 'room-board';
 
 export interface AppDefinition {
   id: AppId;
@@ -72,10 +74,10 @@ export const APP_REGISTRY: Record<AppId, AppDefinition> = {
     title: 'Meu Winboos',
     icon: 'computer',
     scope: 'local',
-    defaultWidth: 445,
-    defaultHeight: 458,
-    minWidth: 395,
-    minHeight: 435,
+    defaultWidth: 455,
+    defaultHeight: 492,
+    minWidth: 405,
+    minHeight: 465,
     resizable: true,
     singleton: true,
     component: AboutApp,
@@ -92,6 +94,19 @@ export const APP_REGISTRY: Record<AppId, AppDefinition> = {
     resizable: true,
     singleton: true,
     component: ProjectInfoApp,
+  },
+  'room-board': {
+    id: 'room-board',
+    title: 'Mural da Sala',
+    icon: 'board',
+    scope: 'shared',
+    defaultWidth: 450,
+    defaultHeight: 345,
+    minWidth: 320,
+    minHeight: 240,
+    resizable: true,
+    singleton: true,
+    component: RoomBoardApp,
   },
 };
 
