@@ -1,0 +1,561 @@
+import * as Y from 'yjs';
+import { WebsocketProvider } from 'y-websocket';
+import {
+  DEFAULT_CURSOR_CONFIG,
+  DEFAULT_WALLPAPER_CONFIG,
+  YDOC_KEYS,
+  type ConnectionStatus,
+  type CursorConfig,
+  type DesktopIconConfig,
+  type RemotePresence,
+  type WallpaperConfig,
+  type WindowConfig,
+} from '@winboos/shared';
+
+interface AwarenessUserState {
+  userId: string;
+  nickname: string;
+  cursor: CursorConfig;
+  x: number;
+  y: number;
+  visible: boolean;
+  updatedAt: number;
+}
+
+export interface RoomSyncCallbacks {
+  onStatusChange: (status: ConnectionStatus) => void;
+  onSynced: (synced: boolean) => void;
+  onWallpaperChange: (wallpaper: WallpaperConfig) => void;
+  onWindowsChange: (windows: WindowConfig[], isLocalMoveOrigin: boolean) => void;
+  onIconsChange: (icons: DesktopIconConfig[], isLocalMoveOrigin: boolean) => void;
+  onRemoteUsersChange: (users: RemotePresence[]) => void;
+}
+
+export const LOCAL_WINDOW_MOVE_ORIGIN = 'local-window-move';
+export const LOCAL_ICON_MOVE_ORIGIN = 'local-icon-move';
+
+const SYNC_THROTTLE_MS = 28;
+const POINTER_THROTTLE_MS = 28;
+
+export function resolveWsUrl(): string {
+  const envUrl = import.meta.env.VITE_WS_URL;
+  if (typeof envUrl === 'string' && envUrl.trim().length > 0) {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+  if (typeof window === 'undefined') {
+    return 'ws://localhost:3001';
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.hostname}:3001`;
+}
+
+function readWallpaperFromMap(map: Y.Map<unknown>): WallpaperConfig {
+  if (map.size === 0) {
+    return { ...DEFAULT_WALLPAPER_CONFIG };
+  }
+  const type = map.get('type');
+  const backgroundColor = map.get('backgroundColor');
+  const presetId = map.get('presetId');
+  const imageUrl = map.get('imageUrl');
+  const fitMode = map.get('fitMode');
+
+  return {
+    type:
+      type === 'solid' || type === 'preset' || type === 'image'
+        ? type
+        : DEFAULT_WALLPAPER_CONFIG.type,
+    backgroundColor:
+      typeof backgroundColor === 'string'
+        ? backgroundColor
+        : DEFAULT_WALLPAPER_CONFIG.backgroundColor,
+    presetId:
+      typeof presetId === 'string'
+        ? (presetId as WallpaperConfig['presetId'])
+        : DEFAULT_WALLPAPER_CONFIG.presetId,
+    imageUrl: typeof imageUrl === 'string' ? imageUrl : undefined,
+    fitMode:
+      fitMode === 'center' || fitMode === 'tile' || fitMode === 'stretch' || fitMode === 'fit'
+        ? fitMode
+        : DEFAULT_WALLPAPER_CONFIG.fitMode,
+  };
+}
+
+function readWindowsFromMap(map: Y.Map<WindowConfig>): WindowConfig[] {
+  const result: WindowConfig[] = [];
+  map.forEach((win) => {
+    if (win && typeof win === 'object' && win.scope === 'shared') {
+      result.push({ ...win });
+    }
+  });
+  result.sort((a, b) => a.id.localeCompare(b.id));
+  return result;
+}
+
+function readIconsFromMap(
+  map: Y.Map<DesktopIconConfig>,
+  defaultOrder: readonly string[],
+): DesktopIconConfig[] {
+  const result: DesktopIconConfig[] = [];
+  map.forEach((icon) => {
+    if (icon && typeof icon === 'object') {
+      result.push({ ...icon });
+    }
+  });
+
+  const orderIndex = new Map<string, number>();
+  defaultOrder.forEach((id, idx) => orderIndex.set(id, idx));
+
+  result.sort((a, b) => {
+    const ia = orderIndex.get(a.id) ?? 999;
+    const ib = orderIndex.get(b.id) ?? 999;
+    if (ia !== ib) return ia - ib;
+    return a.id.localeCompare(b.id);
+  });
+
+  return result;
+}
+
+export class RoomSyncSession {
+  public readonly roomCode: string;
+  public readonly doc: Y.Doc;
+  public readonly provider: WebsocketProvider;
+  public readonly wallpaperMap: Y.Map<unknown>;
+  public readonly windowsMap: Y.Map<WindowConfig>;
+  public readonly iconsMap: Y.Map<DesktopIconConfig>;
+  public readonly scratchpadText: Y.Text;
+
+  private readonly callbacks: RoomSyncCallbacks;
+  private readonly defaultIconOrder: readonly string[];
+  private destroyed = false;
+  private hasEverConnected = false;
+
+  private localProfile: { userId: string; nickname: string; cursor: CursorConfig };
+  private pointerState = { x: 0, y: 0, visible: false };
+  private lastPointerFlushAt = 0;
+  private pointerTimer: number | null = null;
+
+  private pendingWindowWrites = new Map<string, WindowConfig>();
+  private lastWindowFlushAt = 0;
+  private windowFlushTimer: number | null = null;
+
+  private pendingIconUpdates: Record<string, { x: number; y: number }> = {};
+  private lastIconFlushAt = 0;
+  private iconFlushTimer: number | null = null;
+
+  constructor(
+    roomCode: string,
+    initialProfile: { userId: string; nickname: string; cursor: CursorConfig },
+    defaultIcons: readonly DesktopIconConfig[],
+    callbacks: RoomSyncCallbacks,
+  ) {
+    this.roomCode = roomCode;
+    this.localProfile = {
+      userId: initialProfile.userId,
+      nickname: initialProfile.nickname,
+      cursor: { ...initialProfile.cursor },
+    };
+    this.defaultIconOrder = defaultIcons.map((i) => i.id);
+    this.callbacks = callbacks;
+
+    this.doc = new Y.Doc();
+    this.wallpaperMap = this.doc.getMap(YDOC_KEYS.WALLPAPER);
+    this.windowsMap = this.doc.getMap<WindowConfig>(YDOC_KEYS.WINDOWS);
+    this.iconsMap = this.doc.getMap<DesktopIconConfig>(YDOC_KEYS.ICONS);
+    this.scratchpadText = this.doc.getText(YDOC_KEYS.SCRATCHPAD);
+
+    const wsUrl = resolveWsUrl();
+    this.provider = new WebsocketProvider(wsUrl, roomCode, this.doc, {
+      connect: true,
+      disableBc: true,
+    });
+
+    this.callbacks.onStatusChange(navigator.onLine ? 'connecting' : 'offline');
+
+    this.wallpaperMap.observe(this.handleWallpaperObserve);
+    this.windowsMap.observe(this.handleWindowsObserve);
+    this.iconsMap.observe(this.handleIconsObserve);
+    this.provider.awareness.on('change', this.handleAwarenessChange);
+    this.provider.on('status', this.handleProviderStatus);
+    this.provider.on('sync', this.handleProviderSync);
+
+    window.addEventListener('online', this.handleNetworkChange);
+    window.addEventListener('offline', this.handleNetworkChange);
+    window.addEventListener('beforeunload', this.handleBeforeUnload);
+
+    this.pushLocalAwarenessNow();
+  }
+
+  private handleWallpaperObserve = (): void => {
+    if (this.destroyed) return;
+    this.callbacks.onWallpaperChange(readWallpaperFromMap(this.wallpaperMap));
+  };
+
+  private handleWindowsObserve = (event: Y.YMapEvent<WindowConfig>): void => {
+    if (this.destroyed) return;
+    const isLocalMoveOrigin = event.transaction.origin === LOCAL_WINDOW_MOVE_ORIGIN;
+    this.callbacks.onWindowsChange(readWindowsFromMap(this.windowsMap), isLocalMoveOrigin);
+  };
+
+  private handleIconsObserve = (event: Y.YMapEvent<DesktopIconConfig>): void => {
+    if (this.destroyed) return;
+    const isLocalMoveOrigin = event.transaction.origin === LOCAL_ICON_MOVE_ORIGIN;
+    this.callbacks.onIconsChange(
+      readIconsFromMap(this.iconsMap, this.defaultIconOrder),
+      isLocalMoveOrigin,
+    );
+  };
+
+  private handleAwarenessChange = (): void => {
+    if (this.destroyed) return;
+    this.callbacks.onRemoteUsersChange(this.getRemotePresences());
+  };
+
+  private handleProviderStatus = ({
+    status,
+  }: {
+    status: 'connected' | 'disconnected' | 'connecting';
+  }): void => {
+    if (this.destroyed) return;
+
+    if (status === 'connected') {
+      this.hasEverConnected = true;
+      this.callbacks.onStatusChange('connected');
+      this.pushLocalAwarenessNow();
+      return;
+    }
+
+    if (!navigator.onLine) {
+      this.callbacks.onStatusChange('offline');
+      return;
+    }
+
+    if (status === 'connecting') {
+      this.callbacks.onStatusChange(this.hasEverConnected ? 'reconnecting' : 'connecting');
+      return;
+    }
+
+    // status === 'disconnected'
+    if (this.hasEverConnected && this.provider.wsUnsuccessfulReconnects < 2) {
+      this.callbacks.onStatusChange('reconnecting');
+    } else {
+      this.callbacks.onStatusChange('offline');
+    }
+  };
+
+  private handleProviderSync = (isSynced: boolean): void => {
+    if (this.destroyed) return;
+    this.callbacks.onSynced(isSynced);
+    if (isSynced) {
+      this.callbacks.onWallpaperChange(readWallpaperFromMap(this.wallpaperMap));
+      this.callbacks.onWindowsChange(readWindowsFromMap(this.windowsMap), false);
+      if (this.iconsMap.size > 0) {
+        this.callbacks.onIconsChange(
+          readIconsFromMap(this.iconsMap, this.defaultIconOrder),
+          false,
+        );
+      }
+      this.callbacks.onRemoteUsersChange(this.getRemotePresences());
+    }
+  };
+
+  private handleNetworkChange = (): void => {
+    if (this.destroyed) return;
+    if (!navigator.onLine) {
+      this.callbacks.onStatusChange('offline');
+    } else if (!this.provider.wsconnected) {
+      this.callbacks.onStatusChange(this.hasEverConnected ? 'reconnecting' : 'connecting');
+    }
+  };
+
+  private handleBeforeUnload = (): void => {
+    try {
+      this.provider.awareness.setLocalState(null);
+      this.provider.disconnect();
+    } catch {
+      // Ignore cleanup errors during page unload
+    }
+  };
+
+  private pushLocalAwarenessNow(): void {
+    if (this.destroyed) return;
+    const payload: AwarenessUserState = {
+      userId: this.localProfile.userId,
+      nickname: this.localProfile.nickname || 'Visitante98',
+      cursor: { ...this.localProfile.cursor },
+      x: this.pointerState.x,
+      y: this.pointerState.y,
+      visible: this.pointerState.visible,
+      updatedAt: Date.now(),
+    };
+    this.provider.awareness.setLocalState(payload);
+    this.lastPointerFlushAt = performance.now();
+  }
+
+  public getRemotePresences(): RemotePresence[] {
+    const localClientId = this.doc.clientID;
+    const states = this.provider.awareness.getStates();
+    const remotes: RemotePresence[] = [];
+
+    states.forEach((rawState, clientId) => {
+      if (clientId === localClientId || !rawState || typeof rawState !== 'object') {
+        return;
+      }
+      const state = rawState as Partial<AwarenessUserState>;
+      if (typeof state.nickname !== 'string' || typeof state.userId !== 'string') {
+        return;
+      }
+      remotes.push({
+        clientId,
+        userId: state.userId,
+        nickname: state.nickname || 'Visitante98',
+        cursor: {
+          ...DEFAULT_CURSOR_CONFIG,
+          ...(state.cursor ?? {}),
+        },
+        x: typeof state.x === 'number' ? state.x : 0,
+        y: typeof state.y === 'number' ? state.y : 0,
+        visible: Boolean(state.visible),
+        updatedAt: typeof state.updatedAt === 'number' ? state.updatedAt : Date.now(),
+      });
+    });
+
+    remotes.sort((a, b) => a.clientId - b.clientId);
+    return remotes;
+  }
+
+  public setLocalProfile(profile: {
+    userId: string;
+    nickname: string;
+    cursor: CursorConfig;
+  }): void {
+    this.localProfile = {
+      userId: profile.userId,
+      nickname: profile.nickname,
+      cursor: { ...profile.cursor },
+    };
+    this.pushLocalAwarenessNow();
+  }
+
+  public updateLocalPointer(x: number, y: number, visible: boolean): void {
+    if (this.destroyed) return;
+    this.pointerState = { x: Math.round(x), y: Math.round(y), visible };
+
+    if (!visible) {
+      if (this.pointerTimer !== null) {
+        window.clearTimeout(this.pointerTimer);
+        this.pointerTimer = null;
+      }
+      this.pushLocalAwarenessNow();
+      return;
+    }
+
+    const now = performance.now();
+    const elapsed = now - this.lastPointerFlushAt;
+    if (elapsed >= POINTER_THROTTLE_MS) {
+      if (this.pointerTimer !== null) {
+        window.clearTimeout(this.pointerTimer);
+        this.pointerTimer = null;
+      }
+      this.pushLocalAwarenessNow();
+      return;
+    }
+
+    if (this.pointerTimer === null) {
+      this.pointerTimer = window.setTimeout(() => {
+        this.pointerTimer = null;
+        this.pushLocalAwarenessNow();
+      }, POINTER_THROTTLE_MS - elapsed);
+    }
+  }
+
+  public ensureDefaultDesktopIcons(defaults: readonly DesktopIconConfig[]): void {
+    if (this.destroyed) return;
+    const missing = defaults.filter((icon) => !this.iconsMap.has(icon.id));
+    if (missing.length === 0) return;
+
+    this.doc.transact(() => {
+      for (const icon of missing) {
+        this.iconsMap.set(icon.id, { ...icon });
+      }
+    });
+  }
+
+  public setWallpaper(config: WallpaperConfig): void {
+    if (this.destroyed) return;
+    this.doc.transact(() => {
+      this.wallpaperMap.set('type', config.type);
+      this.wallpaperMap.set('backgroundColor', config.backgroundColor);
+      if (config.presetId) {
+        this.wallpaperMap.set('presetId', config.presetId);
+      } else {
+        this.wallpaperMap.delete('presetId');
+      }
+      if (config.imageUrl) {
+        this.wallpaperMap.set('imageUrl', config.imageUrl);
+      } else {
+        this.wallpaperMap.delete('imageUrl');
+      }
+      this.wallpaperMap.set('fitMode', config.fitMode);
+    });
+  }
+
+  public setSharedWindowImmediate(win: WindowConfig): void {
+    if (this.destroyed) return;
+    this.pendingWindowWrites.delete(win.id);
+    this.doc.transact(() => {
+      this.windowsMap.set(win.id, { ...win });
+    });
+  }
+
+  public setSharedWindowThrottled(win: WindowConfig): void {
+    if (this.destroyed) return;
+    this.pendingWindowWrites.set(win.id, { ...win });
+
+    const flush = () => {
+      if (this.destroyed || this.pendingWindowWrites.size === 0) return;
+      const batch = Array.from(this.pendingWindowWrites.values());
+      this.pendingWindowWrites.clear();
+      this.lastWindowFlushAt = performance.now();
+      this.doc.transact(() => {
+        for (const item of batch) {
+          if (this.windowsMap.has(item.id)) {
+            this.windowsMap.set(item.id, item);
+          }
+        }
+      }, LOCAL_WINDOW_MOVE_ORIGIN);
+    };
+
+    const elapsed = performance.now() - this.lastWindowFlushAt;
+    if (elapsed >= SYNC_THROTTLE_MS) {
+      if (this.windowFlushTimer !== null) {
+        window.clearTimeout(this.windowFlushTimer);
+        this.windowFlushTimer = null;
+      }
+      flush();
+    } else if (this.windowFlushTimer === null) {
+      this.windowFlushTimer = window.setTimeout(() => {
+        this.windowFlushTimer = null;
+        flush();
+      }, SYNC_THROTTLE_MS - elapsed);
+    }
+  }
+
+  public deleteSharedWindow(windowId: string): void {
+    if (this.destroyed) return;
+    this.pendingWindowWrites.delete(windowId);
+    this.doc.transact(() => {
+      this.windowsMap.delete(windowId);
+    });
+  }
+
+  public replaceDesktopIcons(icons: readonly DesktopIconConfig[]): void {
+    if (this.destroyed) return;
+    this.pendingIconUpdates = {};
+    this.doc.transact(() => {
+      for (const icon of icons) {
+        this.iconsMap.set(icon.id, { ...icon });
+      }
+    });
+  }
+
+  public moveDesktopIconsThrottled(updates: Record<string, { x: number; y: number }>): void {
+    if (this.destroyed) return;
+    Object.assign(this.pendingIconUpdates, updates);
+
+    const flush = () => {
+      if (this.destroyed) return;
+      const entries = Object.entries(this.pendingIconUpdates);
+      if (entries.length === 0) return;
+      this.pendingIconUpdates = {};
+      this.lastIconFlushAt = performance.now();
+      this.doc.transact(() => {
+        for (const [id, pos] of entries) {
+          const current = this.iconsMap.get(id);
+          if (current) {
+            this.iconsMap.set(id, { ...current, x: pos.x, y: pos.y });
+          }
+        }
+      }, LOCAL_ICON_MOVE_ORIGIN);
+    };
+
+    const elapsed = performance.now() - this.lastIconFlushAt;
+    if (elapsed >= SYNC_THROTTLE_MS) {
+      if (this.iconFlushTimer !== null) {
+        window.clearTimeout(this.iconFlushTimer);
+        this.iconFlushTimer = null;
+      }
+      flush();
+    } else if (this.iconFlushTimer === null) {
+      this.iconFlushTimer = window.setTimeout(() => {
+        this.iconFlushTimer = null;
+        flush();
+      }, SYNC_THROTTLE_MS - elapsed);
+    }
+  }
+
+  public resetRoom(defaultIcons: readonly DesktopIconConfig[]): void {
+    if (this.destroyed) return;
+    this.pendingWindowWrites.clear();
+    this.pendingIconUpdates = {};
+    this.doc.transact(() => {
+      this.wallpaperMap.set('type', DEFAULT_WALLPAPER_CONFIG.type);
+      this.wallpaperMap.set('backgroundColor', DEFAULT_WALLPAPER_CONFIG.backgroundColor);
+      if (DEFAULT_WALLPAPER_CONFIG.presetId) {
+        this.wallpaperMap.set('presetId', DEFAULT_WALLPAPER_CONFIG.presetId);
+      } else {
+        this.wallpaperMap.delete('presetId');
+      }
+      this.wallpaperMap.delete('imageUrl');
+      this.wallpaperMap.set('fitMode', DEFAULT_WALLPAPER_CONFIG.fitMode);
+
+      for (const key of Array.from(this.windowsMap.keys())) {
+        this.windowsMap.delete(key);
+      }
+      for (const key of Array.from(this.iconsMap.keys())) {
+        this.iconsMap.delete(key);
+      }
+      for (const icon of defaultIcons) {
+        this.iconsMap.set(icon.id, { ...icon });
+      }
+    });
+  }
+
+  public destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+
+    if (this.pointerTimer !== null) {
+      window.clearTimeout(this.pointerTimer);
+      this.pointerTimer = null;
+    }
+    if (this.windowFlushTimer !== null) {
+      window.clearTimeout(this.windowFlushTimer);
+      this.windowFlushTimer = null;
+    }
+    if (this.iconFlushTimer !== null) {
+      window.clearTimeout(this.iconFlushTimer);
+      this.iconFlushTimer = null;
+    }
+
+    window.removeEventListener('online', this.handleNetworkChange);
+    window.removeEventListener('offline', this.handleNetworkChange);
+    window.removeEventListener('beforeunload', this.handleBeforeUnload);
+
+    this.wallpaperMap.unobserve(this.handleWallpaperObserve);
+    this.windowsMap.unobserve(this.handleWindowsObserve);
+    this.iconsMap.unobserve(this.handleIconsObserve);
+    this.provider.awareness.off('change', this.handleAwarenessChange);
+    this.provider.off('status', this.handleProviderStatus);
+    this.provider.off('sync', this.handleProviderSync);
+
+    try {
+      this.provider.awareness.setLocalState(null);
+    } catch {
+      // Ignore awareness clear errors
+    }
+
+    this.provider.disconnect();
+    this.provider.destroy();
+    this.doc.destroy();
+  }
+}
