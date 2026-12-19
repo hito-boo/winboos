@@ -1,12 +1,19 @@
-# Winboos 98 (`v0.1.0`)
+# Winboos 98 (`v0.2.0`)
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.1.0`** (Fundação, SO Win98 e Personalização).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.0`** (Motor Colaborativo em Tempo Real).
 
 ---
 
-## O que já existe na `v0.1.0`
+## O que já existe até a `v0.2.0`
+
+- **Motor Colaborativo em Tempo Real (WebSockets + Yjs):**
+  - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma e preservação em memória por 5 minutos para reconexões rápidas (`F5`).
+  - Sincronização ao vivo do ambiente da sala via `Y.Doc`: plano de fundo, posição dos ícones no Desktop, janelas compartilhadas (`scope: 'shared'`) e texto colaborativo via `Y.Text`.
+  - Presença em tempo real via `Awareness`: cursores remotos suaves com formato customizado, rastro e etiqueta retrô com apelido, indicador LED de status na bandeja, contador de participantes online, lista real de usuários em **Meu Winboos** e notificações retrô de entrada/saída.
+- **Mural da Sala (`scope: 'shared'`):**
+  - App colaborativo piloto com janela sincronizada (abrir, arrastar, redimensionar, focar, minimizar, maximizar e fechar) e edição simultânea de texto via `Y.Text`.
 
 - **Tela Preta de Login & Link da Sala (`?room=...`):**
   - Tela inicial de boot/logon para escolher **Apelido** e **Nome da Sala** antes de ligar o sistema.
@@ -23,14 +30,14 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - **Propriedades de Cursor:**
   - Ponteiro de baixa latência, seta clássica Win98 por padrão, 6 presets SVG + imagem customizada (upload/URL), cor, borda, espessura, tamanho, rastros limitados (*Clássico Win98*, *Brilhos / Pixels*, *Fita / Linha* + intensidade) e caixa de teste ao vivo.
 - **Meu Winboos & Sobre o Winboos:**
-  - Resumo da sessão, espaço reservado para a lista de usuários online na sala (conectada na `v0.2.0`) e janela de leitura apresentando a ideia, stack e autor do projeto.
+  - Resumo da sessão com status da conexão, lista ao vivo de usuários online na sala (com mini-preview do cursor de cada participante) e janela de leitura apresentando a ideia, stack e autor do projeto.
 
 ---
 
 ## Roadmap de Versões
 
 - [x] **`v0.1.0` - Fundação, SO Win98 e Personalização:** Monorepo, área de trabalho, gerenciador de janelas, tela preta de login, vídeo/wallpaper, cursor customizável com rastros, seleção múltipla e janelas do sistema.
-- [ ] **`v0.2.0` - Motor Colaborativo em Tempo Real:** Servidor WebSocket + Yjs, sincronização ao vivo do ambiente da sala (wallpaper, janelas colaborativas e ícones) e presença multiusuário (cursores customizados, rastros e lista de participantes online).
+- [x] **`v0.2.0` - Motor Colaborativo em Tempo Real:** Servidor WebSocket + Yjs, sincronização ao vivo do ambiente da sala (wallpaper, janelas colaborativas, ícones e Mural da Sala) e presença multiusuário (cursores customizados, rastros, notificações e lista de participantes online).
 - [ ] **`v0.3.0` - Mini-Apps Colaborativos:** Bloco de Notas / Post-its no Desktop, Paint compartilhado e Chat retrô estilo MSN/mIRC.
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 
@@ -40,8 +47,8 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 
 ```text
 winboos/
-├── client/   # Front-end React + TypeScript + Vite (SO Win98 e mini-apps)
-├── server/   # Back-end Node.js + TypeScript (base pronta para WebSockets/Yjs)
+├── client/   # Front-end React + TypeScript + Vite (SO Win98, sync Yjs e mini-apps)
+├── server/   # Back-end Node.js + TypeScript (WebSockets + Yjs multi-sala)
 └── shared/   # Contratos e tipos compartilhados entre client e server
 ```
 
@@ -49,8 +56,8 @@ winboos/
 
 ## Tecnologias Utilizadas
 
-- **Front-end:** React 18, TypeScript, Vite, CSS retrô Win98 + SVG
-- **Back-end & Tempo Real:** Node.js, TypeScript *(WebSockets + Yjs na `v0.2.0`)*
+- **Front-end:** React 18, TypeScript, Vite, Yjs (`y-websocket`), CSS retrô Win98 + SVG
+- **Back-end & Tempo Real:** Node.js, TypeScript, WebSockets (`ws`), Yjs (`y-protocols`, `lib0`)
 - **Ferramentas:** npm workspaces, desenvolvido com apoio do **Google Antigravity**
 
 ---
@@ -66,11 +73,11 @@ npm install
 # 2. Compilar pacotes compartilhados e projetos (opcional para checagem)
 npm run build
 
-# 3. Iniciar o cliente em modo desenvolvimento
+# 3. Iniciar servidor WebSocket/Yjs (:3001) e cliente Vite (:5173) juntos
 npm run dev
 ```
 
-Depois, abra `http://localhost:5173/` no navegador.
+Depois, abra `http://localhost:5173/` em duas abas (usando o mesmo link `?room=...`) para testar a colaboração em tempo real.
 
 ---
 
