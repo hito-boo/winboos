@@ -1,5 +1,13 @@
 # Winboos 98 (`v0.2.3.1`)
 
+![React](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![WebSockets](https://img.shields.io/badge/WebSockets-000080?style=flat-square&logo=socketdotio&logoColor=white)
+![Yjs](https://img.shields.io/badge/Yjs-008080?style=flat-square&logo=yjs&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3_Win98-1572B6?style=flat-square&logo=css3&logoColor=white)
+
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
 > **Status:** Em desenvolvimento ativo - versão atual **`v0.2.3.1`** (Mobile, Touch & Seleção Múltipla Compartilhada).
@@ -60,9 +68,19 @@ winboos/
 
 ## Tecnologias Utilizadas
 
+![React](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![WebSockets](https://img.shields.io/badge/WebSockets-000080?style=flat-square&logo=socketdotio&logoColor=white)
+![Yjs](https://img.shields.io/badge/Yjs-008080?style=flat-square&logo=yjs&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3_Win98-1572B6?style=flat-square&logo=css3&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46E3B7?style=flat-square&logo=render&logoColor=black)
+
 - **Front-end:** React 18, TypeScript, Vite, Yjs (`y-websocket`), CSS retrô Win98 + SVG
 - **Back-end & Tempo Real:** Node.js, TypeScript, WebSockets (`ws`), Yjs (`y-protocols`, `lib0`)
-- **Ferramentas:** npm workspaces, desenvolvido com apoio do **Google Antigravity**
+- **Deploy & Ferramentas:** Vercel, Render, npm workspaces, desenvolvido com apoio do **Google Antigravity**
 
 ---
 
