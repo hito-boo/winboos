@@ -6,7 +6,9 @@ import {
   type WallpaperFitMode,
   type WallpaperPresetId,
 } from '@winboos/shared';
+import { WinColorPicker } from '../../os/WinColorPicker';
 import { WinSelect } from '../../os/WinSelect';
+import { optimizeWallpaperImage } from '../../os/imageUtils';
 import { useOS } from '../../os/store';
 import { WALLPAPER_PRESETS, getWallpaperStyle } from '../../os/wallpapers';
 import type { AppComponentProps } from '../logon/LogonApp';
@@ -55,30 +57,31 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
     }));
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setUploadError('Selecione um arquivo de imagem válido (PNG, JPG, GIF, SVG ou WebP).');
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setUploadError('A imagem deve ter no máximo 4 MB.');
+    if (file.size > 8 * 1024 * 1024) {
+      setUploadError('A imagem deve ter no máximo 8 MB.');
       return;
     }
 
     setUploadError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDraft((prev) => ({
-          ...prev,
-          type: 'image',
-          imageUrl: reader.result as string,
-        }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const optimizedDataUrl = await optimizeWallpaperImage(file, 1280);
+      setDraft((prev) => ({
+        ...prev,
+        type: 'image',
+        imageUrl: optimizedDataUrl,
+      }));
+    } catch {
+      setUploadError('Não foi possível processar a imagem selecionada.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleApply = () => {
@@ -276,21 +279,20 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
               </div>
 
               <div className="w98-row" style={{ justifyContent: 'space-between' }}>
-                <label className="w98-row">
+                <div className="w98-row">
                   <span>Cor livre:</span>
-                  <input
-                    type="color"
+                  <WinColorPicker
+                    ariaLabel="Escolher cor livre da área de trabalho"
                     value={draft.backgroundColor}
-                    onChange={(e) =>
+                    onChange={(hex) =>
                       setDraft((prev) => ({
                         ...prev,
-                        backgroundColor: e.target.value,
+                        backgroundColor: hex,
                       }))
                     }
-                    style={{ width: 38, height: 22, padding: 0, border: '1px solid #000' }}
                   />
                   <code>{draft.backgroundColor.toUpperCase()}</code>
-                </label>
+                </div>
 
                 <button
                   type="button"

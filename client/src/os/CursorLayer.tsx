@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { CursorConfig } from '@winboos/shared';
+import type { CursorConfig, RemotePresence } from '@winboos/shared';
 import {
   CursorGraphic,
   ResizeCursorGraphic,
@@ -255,8 +255,57 @@ export const TrailVisuals: React.FC<TrailVisualsProps> = ({ config, points, hots
   );
 };
 
+interface RemoteCursorItemProps {
+  remote: RemotePresence;
+  viewport: { width: number; height: number };
+}
+
+const RemoteCursorItem: React.FC<RemoteCursorItemProps> = React.memo(({ remote, viewport }) => {
+  const hotspot = getCursorHotspotOffset(remote.cursor);
+  const { points, pushPoint, clearTrail } = useCursorTrailController(remote.cursor);
+
+  const clampedX = Math.max(4, Math.min(Math.max(4, viewport.width - 18), remote.x));
+  const clampedY = Math.max(4, Math.min(Math.max(4, viewport.height - 18), remote.y));
+
+  useEffect(() => {
+    if (remote.visible) {
+      pushPoint(clampedX, clampedY);
+    } else {
+      clearTrail();
+    }
+  }, [clampedX, clampedY, remote.visible, pushPoint, clearTrail]);
+
+  if (!remote.visible) return null;
+
+  const flipLabelLeft = clampedX > viewport.width - 140;
+
+  return (
+    <>
+      <TrailVisuals config={remote.cursor} points={points} hotspot={hotspot} />
+      <div
+        className="remote-cursor-anchor"
+        style={{
+          transform: `translate3d(${clampedX - hotspot.x}px, ${clampedY - hotspot.y}px, 0)`,
+        }}
+      >
+        <CursorGraphic config={remote.cursor} />
+        <span
+          className="remote-cursor-label"
+          style={
+            flipLabelLeft
+              ? { right: Math.max(16, Math.round(remote.cursor.size * 0.72)), left: 'auto' }
+              : { left: Math.max(16, Math.round(remote.cursor.size * 0.72)) }
+          }
+        >
+          {remote.nickname}
+        </span>
+      </div>
+    </>
+  );
+});
+
 export const CursorLayer: React.FC = () => {
-  const { userProfile } = useOS();
+  const { userProfile, hasLoggedIn, remoteUsers, updateLocalPointer } = useOS();
   const config = userProfile.cursor;
   const hotspot = getCursorHotspotOffset(config);
   const hotspotRef = useRef(hotspot);
@@ -268,10 +317,22 @@ export const CursorLayer: React.FC = () => {
   const [inPreviewZone, setInPreviewZone] = useState(false);
   const [resizeMode, setResizeMode] = useState<ResizeCursorMode | null>(null);
   const resizeModeRef = useRef<ResizeCursorMode | null>(null);
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
 
   const { points, pushPoint, clearTrail } = useCursorTrailController(config);
   const pushPointRef = useRef(pushPoint);
   pushPointRef.current = pushPoint;
+
+  useEffect(() => {
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const applyTransform = useCallback((x: number, y: number, mode: ResizeCursorMode | null) => {
     const node = cursorNodeRef.current;
@@ -312,6 +373,7 @@ export const CursorLayer: React.FC = () => {
 
       // Direct GPU-accelerated DOM move (zero React re-render lag!)
       applyTransform(e.clientX, e.clientY, nextMode);
+      updateLocalPointer(e.clientX, e.clientY, true);
 
       if (!insidePreview && !nextMode) {
         pushPointRef.current(e.clientX, e.clientY);
@@ -325,6 +387,7 @@ export const CursorLayer: React.FC = () => {
       setInPreviewZone(false);
       setResizeMode(null);
       clearTrail();
+      updateLocalPointer(0, 0, false);
     };
 
     window.addEventListener('pointermove', handleMove, { passive: true });
@@ -333,7 +396,7 @@ export const CursorLayer: React.FC = () => {
       window.removeEventListener('pointermove', handleMove);
       document.removeEventListener('mouseleave', handleLeave);
     };
-  }, [applyTransform, clearTrail]);
+  }, [applyTransform, clearTrail, updateLocalPointer]);
 
   useEffect(() => {
     document.body.classList.toggle('winboos-custom-cursor', visible);
@@ -346,6 +409,10 @@ export const CursorLayer: React.FC = () => {
 
   return (
     <div className="cursor-layer-root" aria-hidden="true">
+      {hasLoggedIn &&
+        remoteUsers.map((remote) => (
+          <RemoteCursorItem key={remote.clientId} remote={remote} viewport={viewport} />
+        ))}
       {showGlobalCursor && !resizeMode && (
         <TrailVisuals config={config} points={points} hotspot={hotspot} />
       )}

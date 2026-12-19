@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BootLoginScreen } from './os/BootLoginScreen';
 import { CursorLayer } from './os/CursorLayer';
 import { Desktop } from './os/Desktop';
+import { RoomNotifications } from './os/RoomNotifications';
 import { ShareLinkPopup } from './os/ShareLinkPopup';
 import { StartMenu } from './os/StartMenu';
 import { OSProvider, useOS } from './os/store';
@@ -25,6 +26,7 @@ const WinboosShell: React.FC = () => {
             onCloseStartMenu={() => setStartMenuOpen(false)}
           />
           <ShareLinkPopup />
+          <RoomNotifications />
         </>
       )}
       <CursorLayer />

@@ -6,8 +6,10 @@ import {
   type CursorTrailType,
 } from '@winboos/shared';
 import { TrailVisuals, useCursorTrailController } from '../../os/CursorLayer';
+import { WinColorPicker } from '../../os/WinColorPicker';
 import { WinSelect } from '../../os/WinSelect';
 import { CURSOR_PRESETS, CursorGraphic, getCursorHotspotOffset } from '../../os/cursors';
+import { optimizeCursorImage } from '../../os/imageUtils';
 import { useOS } from '../../os/store';
 import type { AppComponentProps } from '../logon/LogonApp';
 
@@ -34,29 +36,30 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
     setDraft((prev) => ({ ...prev, preset }));
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setUploadError('Envie uma imagem válida (PNG, SVG, GIF ou WebP).');
       return;
     }
-    if (file.size > 1024 * 1024) {
-      setUploadError('Use uma imagem de cursor menor que 1 MB.');
+    if (file.size > 2 * 1024 * 1024) {
+      setUploadError('Use uma imagem de cursor menor que 2 MB.');
       return;
     }
     setUploadError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDraft((prev) => ({
-          ...prev,
-          preset: 'custom-image',
-          customImageUrl: reader.result as string,
-        }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const optimizedDataUrl = await optimizeCursorImage(file, 64);
+      setDraft((prev) => ({
+        ...prev,
+        preset: 'custom-image',
+        customImageUrl: optimizedDataUrl,
+      }));
+    } catch {
+      setUploadError('Não foi possível processar a imagem do cursor.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleApply = () => {
@@ -212,25 +215,23 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
           <legend>Aparência e Rastro</legend>
           <div className="w98-col" style={{ gap: 6 }}>
             <div className="w98-row" style={{ justifyContent: 'space-between' }}>
-              <label className="w98-row" style={{ gap: 4 }}>
+              <div className="w98-row" style={{ gap: 4 }}>
                 <span>Cor:</span>
-                <input
-                  type="color"
+                <WinColorPicker
+                  ariaLabel="Escolher cor do cursor"
                   value={draft.fillColor}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, fillColor: e.target.value }))}
-                  style={{ width: 32, height: 20, padding: 0, border: '1px solid #000' }}
+                  onChange={(hex) => setDraft((prev) => ({ ...prev, fillColor: hex }))}
                 />
-              </label>
+              </div>
 
-              <label className="w98-row" style={{ gap: 4 }}>
+              <div className="w98-row" style={{ gap: 4 }}>
                 <span>Borda:</span>
-                <input
-                  type="color"
+                <WinColorPicker
+                  ariaLabel="Escolher cor da borda do cursor"
                   value={draft.strokeColor}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, strokeColor: e.target.value }))}
-                  style={{ width: 32, height: 20, padding: 0, border: '1px solid #000' }}
+                  onChange={(hex) => setDraft((prev) => ({ ...prev, strokeColor: hex }))}
                 />
-              </label>
+              </div>
             </div>
 
             <label className="w98-col" style={{ gap: 2 }}>

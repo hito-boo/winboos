@@ -793,11 +793,39 @@ a.w98-btn {
 }
 
 .w98-tray-room {
-  max-width: 120px;
+  max-width: 185px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
+}
+
+.w98-status-led {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--w98-shadow);
+  border-left: 1px solid var(--w98-shadow);
+  border-right: 1px solid var(--w98-highlight);
+  border-bottom: 1px solid var(--w98-highlight);
+  background: #808080;
+}
+
+.w98-status-led.is-connected {
+  background: #00c800;
+  box-shadow: inset 1px 1px 0 #80ff80;
+}
+
+.w98-status-led.is-connecting,
+.w98-status-led.is-reconnecting {
+  background: #f0c000;
+  box-shadow: inset 1px 1px 0 #fff080;
+}
+
+.w98-status-led.is-offline {
+  background: #e02020;
+  box-shadow: inset 1px 1px 0 #ff8080;
 }
 
 .w98-tray-clock {
@@ -1100,4 +1128,264 @@ a.w98-btn {
 .w98-list-item.is-selected {
   background: var(--w98-navy);
   color: #ffffff;
+}
+
+/* Remote Cursors */
+.remote-cursor-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transition: transform 45ms linear;
+  pointer-events: none;
+}
+
+.remote-cursor-label {
+  position: absolute;
+  top: 14px;
+  background: #ffffe1;
+  color: #000000;
+  border: 1px solid #000000;
+  padding: 1px 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* Retro Join/Leave Notifications */
+.w98-toast-stack {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--taskbar-height) + 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  z-index: 9600;
+  pointer-events: none;
+}
+
+.w98-toast {
+  background: #ffffe1;
+  color: #000000;
+  border: 1px solid #000000;
+  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    2px 2px 0 rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.w98-toast-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid #000000;
+  flex-shrink: 0;
+}
+
+.w98-toast-dot.is-join {
+  background: #00c800;
+}
+
+.w98-toast-dot.is-leave {
+  background: #e02020;
+}
+
+/* Room Board (Shared Pilot App) & Statusbar */
+.w98-board-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 120px;
+  resize: none;
+  border: none;
+  padding: 6px 8px;
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Fixedsys', 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-dark);
+  outline: none;
+}
+
+.w98-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.w98-status-cell {
+  padding: 2px 6px;
+  font-size: 10px;
+  background: var(--w98-surface);
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow);
+  white-space: nowrap;
+}
+
+/* Custom Win98 Color Picker (DOM-rendered, avoids native OS ChooseColor lock) */
+.w98-color-trigger {
+  width: 38px;
+  height: 22px;
+  padding: 3px;
+  border: none;
+  background: var(--w98-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-highlight),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-surface-light);
+}
+
+.w98-color-trigger:active {
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-dark),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-shadow);
+}
+
+.w98-color-trigger-swatch {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #000000;
+  display: block;
+}
+
+.w98-color-popup {
+  position: fixed;
+  z-index: 9950;
+  background: var(--w98-surface);
+  padding: 3px;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-surface-light),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-highlight),
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.w98-color-popup-title {
+  height: 18px;
+  padding: 1px 2px 1px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(90deg, var(--w98-navy) 0%, var(--w98-title-active-end) 100%);
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 11px;
+}
+
+.w98-color-popup-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.w98-color-canvas-row {
+  display: flex;
+  gap: 8px;
+  height: 132px;
+}
+
+.w98-color-sv-box {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+  border-top: 2px solid var(--w98-shadow);
+  border-left: 2px solid var(--w98-shadow);
+  border-right: 2px solid var(--w98-highlight);
+  border-bottom: 2px solid var(--w98-highlight);
+  touch-action: none;
+}
+
+.w98-color-sv-white {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.w98-color-sv-black {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, #000000 100%);
+  pointer-events: none;
+}
+
+.w98-color-sv-cursor {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #000000;
+  box-shadow: inset 0 0 0 1px #ffffff;
+  pointer-events: none;
+}
+
+.w98-color-hue-bar {
+  position: relative;
+  width: 20px;
+  height: 100%;
+  background: linear-gradient(
+    180deg,
+    #ff0000 0%,
+    #ffff00 16.6%,
+    #00ff00 33.3%,
+    #00ffff 50%,
+    #0000ff 66.6%,
+    #ff00ff 83.3%,
+    #ff0000 100%
+  );
+  border-top: 2px solid var(--w98-shadow);
+  border-left: 2px solid var(--w98-shadow);
+  border-right: 2px solid var(--w98-highlight);
+  border-bottom: 2px solid var(--w98-highlight);
+  touch-action: none;
+}
+
+.w98-color-hue-thumb {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 5px;
+  transform: translateY(-50%);
+  background: var(--w98-surface);
+  border: 1px solid #000000;
+  box-shadow: inset 1px 1px 0 #ffffff;
+  pointer-events: none;
+}
+
+.w98-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.w98-color-preview {
+  width: 26px;
+  height: 21px;
+  border: 1px solid #000000;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow);
+  flex-shrink: 0;
 }

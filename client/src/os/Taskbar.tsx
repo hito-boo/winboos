@@ -20,7 +20,15 @@ export const Taskbar: React.FC<TaskbarProps> = ({
   onToggleStartMenu,
   onCloseStartMenu,
 }) => {
-  const { windows, activeWindowId, userProfile, toggleTaskbarWindow, openApp } = useOS();
+  const {
+    windows,
+    activeWindowId,
+    userProfile,
+    connectionStatus,
+    remoteUsers,
+    toggleTaskbarWindow,
+    openApp,
+  } = useOS();
   const [clock, setClock] = useState<string>(() => formatClock(new Date()));
 
   useEffect(() => {
@@ -31,6 +39,15 @@ export const Taskbar: React.FC<TaskbarProps> = ({
   }, []);
 
   const displayName = userProfile.nickname || 'Sem apelido';
+  const onlineCount = remoteUsers.length + 1;
+  const statusTooltip =
+    connectionStatus === 'connected'
+      ? `Conectado em tempo real à sala #${userProfile.roomCode} (${onlineCount} online)`
+      : connectionStatus === 'reconnecting'
+        ? `Reconectando à sala #${userProfile.roomCode}...`
+        : connectionStatus === 'connecting'
+          ? `Conectando à sala #${userProfile.roomCode}...`
+          : 'Desconectado do servidor (modo offline)';
 
   return (
     <footer
@@ -87,10 +104,16 @@ export const Taskbar: React.FC<TaskbarProps> = ({
           <WinIcon name="mouse" size={14} />
         </button>
 
+        <span
+          className={`w98-status-led is-${connectionStatus}`}
+          title={statusTooltip}
+          aria-label={statusTooltip}
+        />
+
         <button
           type="button"
           className="w98-tray-btn"
-          title={`Usuário: ${displayName} | Sala: ${userProfile.roomCode} (clique para alterar)`}
+          title={`Usuário: ${displayName} | Sala: #${userProfile.roomCode} (${onlineCount} online) - clique para alterar`}
           onClick={() => {
             onCloseStartMenu();
             openApp('logon', { centered: true });
@@ -98,7 +121,7 @@ export const Taskbar: React.FC<TaskbarProps> = ({
         >
           <WinIcon name="users" size={14} />
           <span className="w98-tray-room">
-            {displayName} · #{userProfile.roomCode}
+            {displayName} · #{userProfile.roomCode} ({onlineCount})
           </span>
         </button>
 
