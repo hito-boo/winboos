@@ -164,7 +164,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
           <div className="w98-col" style={{ gap: 8 }}>
             <fieldset className="w98-fieldset">
               <legend>Papel de parede (aplicado para toda a sala)</legend>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
+              <div className="w98-display-row">
                 <div
                   className="w98-list-box"
                   style={{ flex: 1, height: 112 }}
@@ -208,7 +208,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                   )}
                 </div>
 
-                <div className="w98-col" style={{ width: 132, gap: 6 }}>
+                <div className="w98-col w98-display-controls">
                   <div className="w98-col" style={{ gap: 3 }}>
                     <span>Exibição:</span>
                     <WinSelect

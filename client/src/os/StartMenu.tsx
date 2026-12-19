@@ -22,7 +22,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
     <nav
       className="w98-start-menu"
       aria-label="Menu Iniciar"
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="w98-start-banner" aria-hidden="true">
         <span className="w98-start-banner-text">

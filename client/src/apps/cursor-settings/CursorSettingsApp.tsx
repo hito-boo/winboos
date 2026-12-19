@@ -120,8 +120,13 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div
           className="cursor-preview-box"
           data-cursor-preview-zone="true"
+          onPointerDown={handlePreviewMove}
           onPointerMove={handlePreviewMove}
+          onPointerUp={(e) => {
+            if (e.pointerType === 'touch') handlePreviewLeave();
+          }}
           onPointerLeave={handlePreviewLeave}
+          onPointerCancel={handlePreviewLeave}
         >
           <TrailVisuals config={draft} points={previewPoints} hotspot={hotspot} />
           <div
@@ -159,7 +164,7 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
         </div>
       </fieldset>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      <div className="w98-cursor-grid">
         {/* Left: Presets & Custom Image */}
         <fieldset className="w98-fieldset">
           <legend>Formato do Cursor</legend>

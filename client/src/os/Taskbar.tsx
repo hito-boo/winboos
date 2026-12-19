@@ -53,7 +53,7 @@ export const Taskbar: React.FC<TaskbarProps> = ({
     <footer
       className="w98-taskbar"
       aria-label="Barra de Tarefas"
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <button
         type="button"
@@ -120,8 +120,11 @@ export const Taskbar: React.FC<TaskbarProps> = ({
           }}
         >
           <WinIcon name="users" size={14} />
-          <span className="w98-tray-room">
-            {displayName} · #{userProfile.roomCode} ({onlineCount})
+          <span className="w98-tray-room-wrap">
+            <span className="w98-tray-room-name">
+              {displayName} · #{userProfile.roomCode}
+            </span>
+            <span className="w98-tray-count">({onlineCount})</span>
           </span>
         </button>
 

@@ -13,6 +13,7 @@
   --w98-text-disabled: #808080;
   --w98-font: 'MS Sans Serif', 'Tahoma', 'Geneva', Arial, sans-serif;
   --taskbar-height: 30px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 *,
@@ -27,15 +28,19 @@ body,
 #root {
   margin: 0;
   padding: 0;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: var(--w98-font);
   font-size: 11px;
   line-height: 1.3;
   color: var(--w98-text);
   background: var(--w98-desktop);
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-font-smoothing: none;
 }
 
@@ -106,6 +111,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  touch-action: manipulation;
   box-shadow:
     inset -1px -1px 0 var(--w98-dark),
     inset 1px 1px 0 var(--w98-highlight),
@@ -420,17 +426,21 @@ textarea {
 
 /* Desktop Root */
 .winboos-os {
-  position: relative;
-  width: 100vw;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .winboos-desktop {
   position: absolute;
-  inset: 0 0 var(--taskbar-height) 0;
+  inset: 0 0 calc(var(--taskbar-height) + var(--safe-bottom)) 0;
   overflow: hidden;
   background-color: var(--w98-desktop);
+  touch-action: none;
 }
 
 .winboos-desktop.is-refreshing {
@@ -458,6 +468,7 @@ textarea {
   text-align: center;
   border: 1px solid transparent;
   background: transparent;
+  touch-action: none;
 }
 
 .desktop-icon-art {
@@ -542,6 +553,7 @@ a.w98-btn {
   align-items: center;
   justify-content: space-between;
   padding: 2px 3px 2px 4px;
+  touch-action: none;
   background: linear-gradient(
     90deg,
     var(--w98-title-inactive-start) 0%,
@@ -626,12 +638,15 @@ a.w98-btn {
   overflow: auto;
   padding: 8px;
   background: var(--w98-surface);
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Resize handles */
 .w98-resize-handle {
   position: absolute;
   z-index: 5;
+  touch-action: none;
 }
 
 .w98-resize-n {
@@ -693,19 +708,20 @@ a.w98-btn {
 
 /* Taskbar */
 .w98-taskbar {
-  position: absolute;
+  position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--taskbar-height);
+  height: calc(var(--taskbar-height) + var(--safe-bottom));
   background: var(--w98-surface);
   border-top: 1px solid var(--w98-highlight);
   box-shadow: inset 0 1px 0 var(--w98-surface-light);
   display: flex;
   align-items: center;
-  padding: 2px 3px;
+  padding: 2px 3px calc(2px + var(--safe-bottom)) 3px;
   gap: 4px;
   z-index: 9000;
+  touch-action: manipulation;
 }
 
 .w98-start-btn {
@@ -837,14 +853,17 @@ a.w98-btn {
 
 /* Start Menu */
 .w98-start-menu {
-  position: absolute;
+  position: fixed;
   left: 2px;
-  bottom: var(--taskbar-height);
+  bottom: calc(var(--taskbar-height) + var(--safe-bottom));
   width: 232px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100dvh - var(--taskbar-height) - var(--safe-bottom) - 12px);
   display: flex;
   background: var(--w98-surface);
   padding: 3px;
   z-index: 9500;
+  overflow-y: auto;
   box-shadow:
     inset -1px -1px 0 var(--w98-dark),
     inset 1px 1px 0 var(--w98-surface-light),
@@ -1057,6 +1076,7 @@ a.w98-btn {
   position: relative;
   height: 148px;
   overflow: hidden;
+  touch-action: none;
   background-color: #008080;
   background-image:
     linear-gradient(45deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
@@ -1167,7 +1187,7 @@ a.w98-btn {
 .w98-toast-stack {
   position: fixed;
   right: 8px;
-  bottom: calc(var(--taskbar-height) + 6px);
+  bottom: calc(var(--taskbar-height) + var(--safe-bottom) + 6px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1397,4 +1417,152 @@ a.w98-btn {
     inset -1px -1px 0 var(--w98-highlight),
     inset 1px 1px 0 var(--w98-shadow);
   flex-shrink: 0;
+}
+
+/* Responsive dialog grids */
+.w98-cursor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.w98-display-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.w98-display-controls {
+  width: 132px;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.w98-tray-room-wrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: 195px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.w98-tray-room-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w98-tray-count {
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+/* Mobile & Touch Adaptation (<= 640px) */
+@media (max-width: 640px) {
+  :root {
+    --taskbar-height: 36px;
+  }
+
+  .w98-start-btn {
+    min-width: 58px;
+    height: 28px;
+    padding: 0 7px 0 5px;
+  }
+
+  .w98-taskbar-windows {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .w98-taskbar-windows::-webkit-scrollbar {
+    display: none;
+  }
+
+  .w98-task-btn {
+    height: 28px;
+    min-height: 28px;
+    min-width: 38px;
+    max-width: 120px;
+    flex: 0 0 auto;
+    padding: 0 6px;
+  }
+
+  .w98-tray {
+    height: 28px;
+    padding: 0 5px;
+    gap: 5px;
+  }
+
+  .w98-tray-room-name {
+    display: none;
+  }
+
+  .w98-tray-clock {
+    font-size: 10px;
+  }
+
+  .w98-titlebar {
+    height: 26px;
+    padding: 2px 4px 2px 6px;
+  }
+
+  .w98-win-btn {
+    width: 22px;
+    height: 20px;
+  }
+
+  .w98-titlebar-controls {
+    gap: 4px;
+  }
+
+  .w98-resize-se {
+    width: 18px;
+    height: 18px;
+  }
+
+  .w98-cursor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .w98-display-row {
+    flex-direction: column;
+  }
+
+  .w98-display-controls {
+    width: 100%;
+  }
+
+  .w98-dialog-footer,
+  .w98-dialog-footer-split {
+    flex-wrap: wrap;
+  }
+
+  .w98-btn {
+    min-height: 26px;
+    min-width: 64px;
+    padding: 4px 9px;
+  }
+
+  .w98-btn-sm {
+    min-height: 24px;
+    min-width: auto;
+    padding: 3px 8px;
+  }
+
+  .w98-input,
+  .w98-select {
+    min-height: 25px;
+  }
+
+  .cursor-preview-box {
+    height: 112px;
+  }
+
+  .crt-wrapper {
+    padding: 2px 0;
+  }
+
+  .w98-palette-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
 }
