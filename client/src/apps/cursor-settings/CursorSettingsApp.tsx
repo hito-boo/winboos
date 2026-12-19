@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
   DEFAULT_CURSOR_CONFIG,
+  MAX_CURSOR_DATA_URL_LENGTH,
+  sanitizeImageUrl,
   type CursorConfig,
   type CursorPresetId,
   type CursorTrailType,
@@ -43,8 +45,8 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
       setUploadError('Envie uma imagem válida (PNG, SVG, GIF ou WebP).');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setUploadError('Use uma imagem de cursor menor que 2 MB.');
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Use uma imagem de cursor menor que 5 MB.');
       return;
     }
     setUploadError(null);
@@ -55,18 +57,34 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
         preset: 'custom-image',
         customImageUrl: optimizedDataUrl,
       }));
-    } catch {
-      setUploadError('Não foi possível processar a imagem do cursor.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Não foi possível processar a imagem do cursor.',
+      );
     } finally {
       e.target.value = '';
     }
   };
 
+  const validateBeforeSave = (): boolean => {
+    if (
+      draft.preset === 'custom-image' &&
+      draft.customImageUrl?.trim() &&
+      !sanitizeImageUrl(draft.customImageUrl, { maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH })
+    ) {
+      setUploadError('Use uma URL https:// válida ou faça upload de uma imagem local.');
+      return false;
+    }
+    return true;
+  };
+
   const handleApply = () => {
+    if (!validateBeforeSave()) return;
     setCursorConfig(draft);
   };
 
   const handleOk = () => {
+    if (!validateBeforeSave()) return;
     setCursorConfig(draft);
     onClose();
   };
@@ -183,13 +201,20 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
                     ? draft.customImageUrl
                     : ''
                 }
-                onChange={(e) =>
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const trimmed = val.trim();
+                  if (trimmed && !sanitizeImageUrl(trimmed, { maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH })) {
+                    setUploadError('Use uma URL https:// válida.');
+                  } else {
+                    setUploadError(null);
+                  }
                   setDraft((prev) => ({
                     ...prev,
-                    preset: e.target.value.trim() ? 'custom-image' : prev.preset,
-                    customImageUrl: e.target.value,
-                  }))
-                }
+                    preset: trimmed ? 'custom-image' : prev.preset,
+                    customImageUrl: val,
+                  }));
+                }}
               />
               <input
                 ref={fileInputRef}

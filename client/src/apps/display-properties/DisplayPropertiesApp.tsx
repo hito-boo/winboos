@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   DEFAULT_WALLPAPER_CONFIG,
   WIN98_COLOR_PALETTE,
+  sanitizeImageUrl,
   type WallpaperConfig,
   type WallpaperFitMode,
   type WallpaperPresetId,
@@ -49,10 +50,15 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
   };
 
   const handleImageUrlChange = (url: string) => {
-    setUploadError(null);
+    const trimmed = url.trim();
+    if (trimmed && !sanitizeImageUrl(trimmed)) {
+      setUploadError('Use uma URL https:// válida (ex.: https://exemplo.com/imagem.png).');
+    } else {
+      setUploadError(null);
+    }
     setDraft((prev) => ({
       ...prev,
-      type: url.trim() ? 'image' : 'solid',
+      type: trimmed ? 'image' : 'solid',
       imageUrl: url,
     }));
   };
@@ -64,8 +70,8 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
       setUploadError('Selecione um arquivo de imagem válido (PNG, JPG, GIF, SVG ou WebP).');
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      setUploadError('A imagem deve ter no máximo 8 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError('A imagem deve ter no máximo 15 MB (ela é comprimida automaticamente antes de enviar).');
       return;
     }
 
@@ -77,18 +83,30 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
         type: 'image',
         imageUrl: optimizedDataUrl,
       }));
-    } catch {
-      setUploadError('Não foi possível processar a imagem selecionada.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Não foi possível processar a imagem selecionada.',
+      );
     } finally {
       e.target.value = '';
     }
   };
 
+  const validateBeforeSave = (): boolean => {
+    if (draft.type === 'image' && draft.imageUrl && !sanitizeImageUrl(draft.imageUrl)) {
+      setUploadError('Informe uma URL https:// válida ou faça upload de uma imagem local.');
+      return false;
+    }
+    return true;
+  };
+
   const handleApply = () => {
+    if (!validateBeforeSave()) return;
     setWallpaper(draft);
   };
 
   const handleOk = () => {
+    if (!validateBeforeSave()) return;
     setWallpaper(draft);
     onClose();
   };

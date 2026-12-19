@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { MAX_SCRATCHPAD_CHARS } from '@winboos/shared';
 import { WinIcon } from '../../assets/icons';
 import { useOS } from '../../os/store';
 import type { AppComponentProps } from '../logon/LogonApp';
@@ -107,7 +108,7 @@ export const RoomBoardApp: React.FC<AppComponentProps> = () => {
   }, [scratchpadText]);
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextValue = e.target.value;
+    const nextValue = e.target.value.slice(0, MAX_SCRATCHPAD_CHARS);
     setContent(nextValue);
     if (scratchpadText) {
       applyTextDiffToYText(scratchpadText, nextValue);
@@ -166,6 +167,7 @@ export const RoomBoardApp: React.FC<AppComponentProps> = () => {
         className="w98-board-textarea"
         value={content}
         onChange={handleChange}
+        maxLength={MAX_SCRATCHPAD_CHARS}
         spellCheck={false}
         aria-label="Texto colaborativo do Mural da Sala"
         placeholder="Digite aqui qualquer recado, lista ou rascunho - todos na sala veem e editam junto em tempo real..."
@@ -175,7 +177,9 @@ export const RoomBoardApp: React.FC<AppComponentProps> = () => {
         <span className="w98-status-cell" style={{ flex: 1 }}>
           {statusLabel}
         </span>
-        <span className="w98-status-cell">{content.length} caracteres</span>
+        <span className="w98-status-cell">
+          {content.length}/{MAX_SCRATCHPAD_CHARS} caracteres
+        </span>
         <span className="w98-status-cell">{onlineCount} online</span>
       </div>
     </div>
