@@ -23,7 +23,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div>
           <div style={{ fontSize: 15, fontWeight: 'bold' }}>Winboos 98</div>
           <div style={{ fontSize: 11, opacity: 0.92 }}>
-            Desktop Retrô Colaborativo - Marco 1 (Fundação &amp; Personalização)
+            Desktop Retrô Colaborativo - v0.1.0 (Fundação &amp; Personalização)
           </div>
         </div>
       </div>
@@ -63,7 +63,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
             </div>
           </div>
           <span style={{ color: '#404040', fontSize: 10 }}>
-            Lista em tempo real com todos os participantes online será conectada no Marco 2.
+            Lista em tempo real com todos os participantes online será conectada na v0.2.0.
           </span>
         </div>
       </fieldset>

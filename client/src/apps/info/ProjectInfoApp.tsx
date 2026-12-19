@@ -63,7 +63,7 @@ export const ProjectInfoApp: React.FC<AppComponentProps> = ({ onClose }) => {
           O <strong>Winboos</strong> é um ambiente virtual interativo inspirado no Windows 98,
           criado para que pessoas possam se reunir em salas compartilhadas, personalizar o espaço
           e passar tempo juntas de forma leve e nostálgica. O projeto ainda está em desenvolvimento
-          ativo e recebendo novas funcionalidades a cada marco.
+          ativo e recebendo novas funcionalidades a cada versão.
         </div>
       </fieldset>
 

@@ -10,7 +10,7 @@ const server = http.createServer((req, res) => {
       JSON.stringify({
         status: 'ok',
         service: 'winboos-server',
-        milestone: 1,
+        version: '0.1.0',
         defaultDesktopColor: DEFAULT_WALLPAPER_CONFIG.backgroundColor,
       }),
     );
@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   }
 
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Winboos 98 Server - pronto para WebSockets/Yjs no Marco 2.\n');
+  res.end('Winboos 98 Server - pronto para WebSockets/Yjs na v0.2.0.\n');
 });
 
 server.listen(PORT, () => {
