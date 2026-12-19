@@ -1,12 +1,12 @@
-# Winboos 98 (`v0.2.3`)
+# Winboos 98 (`v0.2.3.1`)
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.3`** (Adaptação Mobile & Touch).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.3.1`** (Mobile, Touch & Seleção Múltipla Compartilhada).
 
 ---
 
-## O que já existe até a `v0.2.3`
+## O que já existe até a `v0.2.3.1`
 
 - **Motor Colaborativo em Tempo Real & Segurança (WebSockets + Yjs):**
   - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma, grace period de 5 minutos, validação de `Origin` (anti-CSWSH), limites de payload/documento/conexões/rate limit e cabeçalhos HTTP defensivos.
@@ -41,6 +41,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - [x] **`v0.2.1` - Hardening de Segurança:** Limites de payload/conexões/rate limit e proteção anti-CSWSH no servidor, validação de schema Yjs/Awareness, sanitização de URLs (`https://` + `no-referrer`), compressão adaptativa de imagens até 15 MB e códigos de sala com entropia criptográfica.
 - [x] **`v0.2.2` - Padronização de UI & Suporte a GIF Animado:** Nomenclatura e rodapés padronizados entre *Propriedades de Vídeo* e *Propriedades de Cursor* (`Upload...`, `Imagem Personalizada`, `Restaurar Padrão`) e preservação completa de frames de GIF animado em uploads e URLs `https://`.
 - [x] **`v0.2.3` - Adaptação Mobile & Touch:** Layout `100dvh` com `safe-area-inset-bottom` garantindo a Barra de Tarefas visível no celular, janelas e diálogos responsivos (`<= 640px`), gestos unificados via Pointer Events (arraste, redimensionamento, seleção múltipla, toque duplo/selecionado e menu de contexto por long-press).
+- [x] **`v0.2.3.1` - Seleção Múltipla & Marquee Compartilhados:** Visualização em tempo real do quadrado de seleção (*marquee*) e dos ícones selecionados pelos demais participantes da sala via `Awareness`, com etiqueta retrô do autor.
 - [ ] **`v0.3.0` - Mini-Apps Colaborativos:** Bloco de Notas / Post-its no Desktop, Paint compartilhado e Chat retrô estilo MSN/mIRC.
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 

@@ -45,7 +45,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div>
           <div style={{ fontSize: 15, fontWeight: 'bold' }}>Winboos 98</div>
           <div style={{ fontSize: 11, opacity: 0.92 }}>
-            Desktop Retrô Colaborativo - v0.2.3 (Adaptação Mobile &amp; Touch)
+            Desktop Retrô Colaborativo - v0.2.3.1 (Mobile, Touch &amp; Seleção Compartilhada)
           </div>
         </div>
       </div>
