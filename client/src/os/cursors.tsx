@@ -24,7 +24,7 @@ export const CURSOR_PRESETS: readonly CursorPresetMeta[] = [
   { id: 'pixel-star', label: 'Estrela', hotspotXRatio: 0.5, hotspotYRatio: 0.12 },
   { id: 'pixel-heart', label: 'Coração', hotspotXRatio: 0.5, hotspotYRatio: 0.25 },
   { id: 'retro-sword', label: 'Espada 8-bit', hotspotXRatio: 0.12, hotspotYRatio: 0.12 },
-  { id: 'custom-image', label: 'Imagem Custom', hotspotXRatio: 0.15, hotspotYRatio: 0.15 },
+  { id: 'custom-image', label: 'Imagem Personalizada', hotspotXRatio: 0.15, hotspotYRatio: 0.15 },
 ];
 
 export function getCursorHotspotOffset(config: CursorConfig): { x: number; y: number } {

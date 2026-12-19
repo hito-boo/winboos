@@ -41,12 +41,12 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Envie uma imagem válida (PNG, SVG, GIF ou WebP).');
+    if (!file.type.startsWith('image/') && !file.name.toLowerCase().endsWith('.gif')) {
+      setUploadError('Envie uma imagem válida (PNG, JPG, WebP, SVG ou GIF animado).');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setUploadError('Use uma imagem de cursor menor que 5 MB.');
+      setUploadError('Use uma imagem menor que 5 MB (GIFs animados até 120 KB).');
       return;
     }
     setUploadError(null);
@@ -190,46 +190,53 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
               })}
             </div>
 
-            <div className="w98-row" style={{ gap: 4 }}>
-              <input
-                type="url"
-                className="w98-input"
-                style={{ flex: 1, minWidth: 0 }}
-                placeholder="URL de imagem..."
-                value={
-                  draft.customImageUrl && !draft.customImageUrl.startsWith('data:')
-                    ? draft.customImageUrl
-                    : ''
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const trimmed = val.trim();
-                  if (trimmed && !sanitizeImageUrl(trimmed, { maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH })) {
-                    setUploadError('Use uma URL https:// válida.');
-                  } else {
-                    setUploadError(null);
+            <div className="w98-col" style={{ gap: 4 }}>
+              <span style={{ fontSize: 10 }}>URL da imagem (PNG, WebP ou GIF):</span>
+              <div className="w98-row" style={{ gap: 4 }}>
+                <input
+                  type="url"
+                  className="w98-input"
+                  style={{ flex: 1, minWidth: 0 }}
+                  placeholder="https://exemplo.com/imagem.gif"
+                  value={
+                    draft.customImageUrl && !draft.customImageUrl.startsWith('data:')
+                      ? draft.customImageUrl
+                      : ''
                   }
-                  setDraft((prev) => ({
-                    ...prev,
-                    preset: trimmed ? 'custom-image' : prev.preset,
-                    customImageUrl: val,
-                  }));
-                }}
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={handleFileUpload}
-              />
-              <button
-                type="button"
-                className="w98-btn w98-btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Upload...
-              </button>
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const trimmed = val.trim();
+                    if (
+                      trimmed &&
+                      !sanitizeImageUrl(trimmed, { maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH })
+                    ) {
+                      setUploadError('Use uma URL https:// válida (ex.: https://exemplo.com/imagem.gif).');
+                    } else {
+                      setUploadError(null);
+                    }
+                    setDraft((prev) => ({
+                      ...prev,
+                      preset: trimmed ? 'custom-image' : prev.preset,
+                      customImageUrl: val,
+                    }));
+                  }}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,.gif"
+                  style={{ display: 'none' }}
+                  onChange={handleFileUpload}
+                />
+                <button
+                  type="button"
+                  className="w98-btn w98-btn-sm"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Enviar imagem ou GIF animado do computador"
+                >
+                  Upload...
+                </button>
+              </div>
             </div>
             {uploadError && <div style={{ color: '#a00000' }}>{uploadError}</div>}
           </div>
@@ -329,12 +336,9 @@ export const CursorSettingsApp: React.FC<AppComponentProps> = ({ onClose }) => {
         </fieldset>
       </div>
 
-      <div
-        className="w98-row"
-        style={{ justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6 }}
-      >
+      <div className="w98-dialog-footer-split">
         <button type="button" className="w98-btn" onClick={handleReset}>
-          Padrão Win98
+          Restaurar Padrão
         </button>
 
         <div className="w98-row" style={{ gap: 6 }}>

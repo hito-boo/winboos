@@ -1104,6 +1104,15 @@ a.w98-btn {
   margin-top: 10px;
 }
 
+.w98-dialog-footer-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
 .w98-list-box {
   background: #ffffff;
   overflow-y: auto;

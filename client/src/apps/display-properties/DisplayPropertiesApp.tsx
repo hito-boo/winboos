@@ -52,7 +52,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
   const handleImageUrlChange = (url: string) => {
     const trimmed = url.trim();
     if (trimmed && !sanitizeImageUrl(trimmed)) {
-      setUploadError('Use uma URL https:// válida (ex.: https://exemplo.com/imagem.png).');
+      setUploadError('Use uma URL https:// válida (ex.: https://exemplo.com/imagem.gif).');
     } else {
       setUploadError(null);
     }
@@ -66,12 +66,14 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Selecione um arquivo de imagem válido (PNG, JPG, GIF, SVG ou WebP).');
+    if (!file.type.startsWith('image/') && !file.name.toLowerCase().endsWith('.gif')) {
+      setUploadError('Selecione uma imagem válida (PNG, JPG, WebP, SVG ou GIF animado).');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      setUploadError('A imagem deve ter no máximo 15 MB (ela é comprimida automaticamente antes de enviar).');
+      setUploadError(
+        'A imagem deve ter no máximo 15 MB (imagens estáticas são comprimidas; GIFs até 1 MB).',
+      );
       return;
     }
 
@@ -226,7 +228,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.gif"
                     style={{ display: 'none' }}
                     onChange={handleFileUpload}
                   />
@@ -234,17 +236,13 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                     type="button"
                     className="w98-btn"
                     onClick={() => fileInputRef.current?.click()}
+                    title="Enviar imagem ou GIF animado do computador"
                   >
-                    Procurar...
+                    Upload...
                   </button>
-
-                  <button
-                    type="button"
-                    className="w98-btn"
-                    onClick={handleResetDefault}
-                  >
-                    Padrão #008080
-                  </button>
+                  <span style={{ fontSize: 10, color: '#404040', lineHeight: 1.25 }}>
+                    PNG, JPG, WebP ou GIF animado (até 1 MB).
+                  </span>
                 </div>
               </div>
 
@@ -254,7 +252,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                   type="url"
                   className="w98-input"
                   style={{ flex: 1 }}
-                  placeholder="https://exemplo.com/wallpaper.png"
+                  placeholder="https://exemplo.com/imagem.gif"
                   value={
                     draft.type === 'image' && !draft.imageUrl?.startsWith('data:')
                       ? draft.imageUrl || ''
@@ -330,16 +328,22 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
         )}
       </div>
 
-      <div className="w98-dialog-footer">
-        <button type="button" className="w98-btn is-default" onClick={handleOk}>
-          OK
+      <div className="w98-dialog-footer-split">
+        <button type="button" className="w98-btn" onClick={handleResetDefault}>
+          Restaurar Padrão
         </button>
-        <button type="button" className="w98-btn" onClick={onClose}>
-          Cancelar
-        </button>
-        <button type="button" className="w98-btn" onClick={handleApply}>
-          Aplicar
-        </button>
+
+        <div className="w98-row" style={{ gap: 6 }}>
+          <button type="button" className="w98-btn is-default" onClick={handleOk}>
+            OK
+          </button>
+          <button type="button" className="w98-btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="w98-btn" onClick={handleApply}>
+            Aplicar
+          </button>
+        </div>
       </div>
     </div>
   );
