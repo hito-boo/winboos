@@ -1,5 +1,13 @@
 import type React from 'react';
-import type { WallpaperConfig, WallpaperFitMode, WallpaperPresetId } from '@winboos/shared';
+import {
+  DEFAULT_WALLPAPER_CONFIG,
+  MAX_WALLPAPER_DATA_URL_LENGTH,
+  sanitizeHexColor,
+  sanitizeImageUrl,
+  type WallpaperConfig,
+  type WallpaperFitMode,
+  type WallpaperPresetId,
+} from '@winboos/shared';
 
 export interface WallpaperPresetMeta {
   id: WallpaperPresetId;
@@ -149,22 +157,27 @@ export function getWallpaperPreset(id?: WallpaperPresetId): WallpaperPresetMeta 
 
 export function getWallpaperStyle(config: WallpaperConfig): React.CSSProperties {
   const base: React.CSSProperties = {
-    backgroundColor: config.backgroundColor || '#008080',
+    backgroundColor: sanitizeHexColor(
+      config.backgroundColor,
+      DEFAULT_WALLPAPER_CONFIG.backgroundColor,
+    ),
   };
 
   let imageUrl: string | undefined;
   if (config.type === 'preset') {
     const preset = getWallpaperPreset(config.presetId) ?? WALLPAPER_PRESETS[0];
     imageUrl = preset.dataUrl;
-  } else if (config.type === 'image' && config.imageUrl?.trim()) {
-    imageUrl = config.imageUrl.trim();
+  } else if (config.type === 'image') {
+    imageUrl = sanitizeImageUrl(config.imageUrl, {
+      maxDataUrlLength: MAX_WALLPAPER_DATA_URL_LENGTH,
+    });
   }
 
   if (!imageUrl) {
     return base;
   }
 
-  base.backgroundImage = `url("${imageUrl.replace(/"/g, '\\"')}")`;
+  base.backgroundImage = `url("${imageUrl}")`;
   base.backgroundPosition = 'center center';
 
   switch (config.fitMode) {

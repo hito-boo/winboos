@@ -11,8 +11,12 @@ import type * as Y from 'yjs';
 import {
   DEFAULT_CURSOR_CONFIG,
   DEFAULT_WALLPAPER_CONFIG,
+  MAX_SHARED_ZINDEX,
   generateRoomCode,
+  sanitizeCursorConfig,
+  sanitizeNickname,
   sanitizeRoomCode,
+  sanitizeWallpaperConfig,
   type ConnectionStatus,
   type CursorConfig,
   type DesktopIconConfig,
@@ -112,12 +116,9 @@ function loadInitialLocalState(): {
             hasLoggedIn: true,
             profile: {
               id: tabProfile.id || generateUserId(),
-              nickname: tabProfile.nickname,
+              nickname: sanitizeNickname(tabProfile.nickname),
               roomCode,
-              cursor: {
-                ...DEFAULT_CURSOR_CONFIG,
-                ...(tabProfile.cursor || {}),
-              },
+              cursor: sanitizeCursorConfig(tabProfile.cursor),
             },
           };
         }
@@ -138,12 +139,9 @@ function loadInitialLocalState(): {
         hasLoggedIn: Boolean(sessionActive && savedProfile?.nickname?.trim()),
         profile: {
           id: generateUserId(),
-          nickname: savedProfile?.nickname || '',
+          nickname: savedProfile?.nickname ? sanitizeNickname(savedProfile.nickname, '') : '',
           roomCode,
-          cursor: {
-            ...DEFAULT_CURSOR_CONFIG,
-            ...(savedProfile?.cursor || {}),
-          },
+          cursor: sanitizeCursorConfig(savedProfile?.cursor),
         },
       };
     }
@@ -171,7 +169,7 @@ function computeNextZIndex(shared: WindowConfig[], local: WindowConfig[]): numbe
   for (const w of local) {
     if (w.zIndex > maxZ) maxZ = w.zIndex;
   }
-  return maxZ + 1;
+  return Math.min(MAX_SHARED_ZINDEX, maxZ + 1);
 }
 
 interface OSContextValue {
@@ -566,7 +564,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     [updateWindow],
   );
 
-  const setWallpaper = useCallback((config: WallpaperConfig) => {
+  const setWallpaper = useCallback((rawConfig: WallpaperConfig) => {
+    const config = sanitizeWallpaperConfig(rawConfig);
     if (syncRef.current) {
       syncRef.current.setWallpaper(config);
     } else {
@@ -577,7 +576,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   }, []);
 
-  const setCursorConfig = useCallback((config: CursorConfig) => {
+  const setCursorConfig = useCallback((rawConfig: CursorConfig) => {
+    const config = sanitizeCursorConfig(rawConfig);
     setUserProfile((prev) => ({
       ...prev,
       cursor: { ...config },
@@ -591,7 +591,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const updateSession = useCallback(
     (nickname: string, rawRoomCode: string, options?: { openSharePopup?: boolean }) => {
       const cleanRoom = sanitizeRoomCode(rawRoomCode) || generateRoomCode();
-      const cleanNick = nickname.trim() || 'Visitante98';
+      const cleanNick = sanitizeNickname(nickname);
 
       setUserProfile((prev) => ({
         ...prev,

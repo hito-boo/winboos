@@ -1,9 +1,15 @@
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import {
-  DEFAULT_CURSOR_CONFIG,
   DEFAULT_WALLPAPER_CONFIG,
+  MAX_DESKTOP_ICONS,
+  MAX_SHARED_WINDOWS,
+  MAX_SHARED_ZINDEX,
   YDOC_KEYS,
+  clampNumber,
+  sanitizeCursorConfig,
+  sanitizeNickname,
+  sanitizeWallpaperConfig,
   type ConnectionStatus,
   type CursorConfig,
   type DesktopIconConfig,
@@ -11,6 +17,7 @@ import {
   type WallpaperConfig,
   type WindowConfig,
 } from '@winboos/shared';
+import { getAppDefinition, type AppId } from '../apps/registry';
 
 interface AwarenessUserState {
   userId: string;
@@ -53,42 +60,47 @@ function readWallpaperFromMap(map: Y.Map<unknown>): WallpaperConfig {
   if (map.size === 0) {
     return { ...DEFAULT_WALLPAPER_CONFIG };
   }
-  const type = map.get('type');
-  const backgroundColor = map.get('backgroundColor');
-  const presetId = map.get('presetId');
-  const imageUrl = map.get('imageUrl');
-  const fitMode = map.get('fitMode');
-
-  return {
-    type:
-      type === 'solid' || type === 'preset' || type === 'image'
-        ? type
-        : DEFAULT_WALLPAPER_CONFIG.type,
-    backgroundColor:
-      typeof backgroundColor === 'string'
-        ? backgroundColor
-        : DEFAULT_WALLPAPER_CONFIG.backgroundColor,
-    presetId:
-      typeof presetId === 'string'
-        ? (presetId as WallpaperConfig['presetId'])
-        : DEFAULT_WALLPAPER_CONFIG.presetId,
-    imageUrl: typeof imageUrl === 'string' ? imageUrl : undefined,
-    fitMode:
-      fitMode === 'center' || fitMode === 'tile' || fitMode === 'stretch' || fitMode === 'fit'
-        ? fitMode
-        : DEFAULT_WALLPAPER_CONFIG.fitMode,
-  };
+  return sanitizeWallpaperConfig({
+    type: map.get('type'),
+    backgroundColor: map.get('backgroundColor'),
+    presetId: map.get('presetId'),
+    imageUrl: map.get('imageUrl'),
+    fitMode: map.get('fitMode'),
+  });
 }
 
 function readWindowsFromMap(map: Y.Map<WindowConfig>): WindowConfig[] {
   const result: WindowConfig[] = [];
-  map.forEach((win) => {
-    if (win && typeof win === 'object' && win.scope === 'shared') {
-      result.push({ ...win });
-    }
+  map.forEach((rawWin) => {
+    if (!rawWin || typeof rawWin !== 'object') return;
+    if (typeof rawWin.id !== 'string' || !rawWin.id.trim() || rawWin.id.length > 64) return;
+    if (typeof rawWin.appId !== 'string') return;
+
+    const def = getAppDefinition(rawWin.appId as AppId);
+    if (!def || def.scope !== 'shared') return;
+
+    const minW = def.minWidth;
+    const minH = def.minHeight;
+    result.push({
+      id: rawWin.id,
+      appId: def.id,
+      title: def.title,
+      icon: def.icon,
+      scope: 'shared',
+      x: Math.round(clampNumber(rawWin.x, -2000, 8000, 120)),
+      y: Math.round(clampNumber(rawWin.y, 0, 4000, 48)),
+      width: Math.round(clampNumber(rawWin.width, minW, 3840, def.defaultWidth)),
+      height: Math.round(clampNumber(rawWin.height, minH, 2160, def.defaultHeight)),
+      minWidth: minW,
+      minHeight: minH,
+      zIndex: Math.round(clampNumber(rawWin.zIndex, 1, MAX_SHARED_ZINDEX, 11)),
+      minimized: Boolean(rawWin.minimized),
+      maximized: def.resizable ? Boolean(rawWin.maximized) : false,
+      resizable: def.resizable,
+    });
   });
   result.sort((a, b) => a.id.localeCompare(b.id));
-  return result;
+  return result.slice(0, MAX_SHARED_WINDOWS);
 }
 
 function readIconsFromMap(
@@ -96,10 +108,28 @@ function readIconsFromMap(
   defaultOrder: readonly string[],
 ): DesktopIconConfig[] {
   const result: DesktopIconConfig[] = [];
-  map.forEach((icon) => {
-    if (icon && typeof icon === 'object') {
-      result.push({ ...icon });
-    }
+  map.forEach((rawIcon) => {
+    if (!rawIcon || typeof rawIcon !== 'object') return;
+    if (typeof rawIcon.id !== 'string' || !rawIcon.id.trim() || rawIcon.id.length > 64) return;
+    if (typeof rawIcon.appId !== 'string') return;
+
+    const def = getAppDefinition(rawIcon.appId as AppId);
+    if (!def) return;
+
+    const safeLabel =
+      typeof rawIcon.label === 'string'
+        ? rawIcon.label.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40)
+        : '';
+
+    result.push({
+      id: rawIcon.id,
+      appId: def.id,
+      label: safeLabel || def.title,
+      icon: def.icon,
+      scope: def.scope,
+      x: Math.round(clampNumber(rawIcon.x, 0, 4000, 14)),
+      y: Math.round(clampNumber(rawIcon.y, 0, 4000, 14)),
+    });
   });
 
   const orderIndex = new Map<string, number>();
@@ -112,7 +142,7 @@ function readIconsFromMap(
     return a.id.localeCompare(b.id);
   });
 
-  return result;
+  return result.slice(0, MAX_DESKTOP_ICONS);
 }
 
 export class RoomSyncSession {
@@ -306,21 +336,18 @@ export class RoomSyncSession {
       }
       remotes.push({
         clientId,
-        userId: state.userId,
-        nickname: state.nickname || 'Visitante98',
-        cursor: {
-          ...DEFAULT_CURSOR_CONFIG,
-          ...(state.cursor ?? {}),
-        },
-        x: typeof state.x === 'number' ? state.x : 0,
-        y: typeof state.y === 'number' ? state.y : 0,
+        userId: state.userId.slice(0, 64),
+        nickname: sanitizeNickname(state.nickname),
+        cursor: sanitizeCursorConfig(state.cursor),
+        x: Math.round(clampNumber(state.x, -500, 10_000, 0)),
+        y: Math.round(clampNumber(state.y, -500, 10_000, 0)),
         visible: Boolean(state.visible),
-        updatedAt: typeof state.updatedAt === 'number' ? state.updatedAt : Date.now(),
+        updatedAt: typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) ? state.updatedAt : Date.now(),
       });
     });
 
     remotes.sort((a, b) => a.clientId - b.clientId);
-    return remotes;
+    return remotes.slice(0, 40);
   }
 
   public setLocalProfile(profile: {
@@ -380,8 +407,9 @@ export class RoomSyncSession {
     });
   }
 
-  public setWallpaper(config: WallpaperConfig): void {
+  public setWallpaper(rawConfig: WallpaperConfig): void {
     if (this.destroyed) return;
+    const config = sanitizeWallpaperConfig(rawConfig);
     this.doc.transact(() => {
       this.wallpaperMap.set('type', config.type);
       this.wallpaperMap.set('backgroundColor', config.backgroundColor);

@@ -1,5 +1,12 @@
 import React from 'react';
-import type { CursorConfig, CursorPresetId } from '@winboos/shared';
+import {
+  MAX_CURSOR_DATA_URL_LENGTH,
+  clampNumber,
+  sanitizeHexColor,
+  sanitizeImageUrl,
+  type CursorConfig,
+  type CursorPresetId,
+} from '@winboos/shared';
 
 export type ResizeCursorMode = 'ns-resize' | 'ew-resize' | 'nesw-resize' | 'nwse-resize';
 
@@ -69,17 +76,24 @@ export const CursorGraphic: React.FC<CursorGraphicProps> = ({
   sizeOverride,
   opacity = 1,
 }) => {
-  const size = sizeOverride ?? config.size;
-  const fill = config.fillColor || '#ffffff';
-  const stroke = config.strokeColor || '#000000';
-  const strokeWidth = config.strokeWidth ?? 1.5;
+  const size = clampNumber(sizeOverride ?? config.size, 12, 64, 24);
+  const fill = sanitizeHexColor(config.fillColor, '#ffffff');
+  const stroke = sanitizeHexColor(config.strokeColor, '#000000');
+  const strokeWidth = clampNumber(config.strokeWidth, 0, 3.5, 1.5);
+  const safeCustomImageUrl =
+    config.preset === 'custom-image'
+      ? sanitizeImageUrl(config.customImageUrl, {
+          maxDataUrlLength: MAX_CURSOR_DATA_URL_LENGTH,
+        })
+      : undefined;
 
-  if (config.preset === 'custom-image' && config.customImageUrl?.trim()) {
+  if (safeCustomImageUrl) {
     return (
       <img
-        src={config.customImageUrl}
+        src={safeCustomImageUrl}
         alt=""
         draggable={false}
+        referrerPolicy="no-referrer"
         style={{
           width: size,
           height: size,
