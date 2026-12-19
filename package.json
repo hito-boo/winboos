@@ -1,6 +1,6 @@
 {
   "name": "winboos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "workspaces": [
     "shared",
@@ -8,10 +8,13 @@
     "server"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=@winboos/client",
+    "dev": "concurrently -n server,client -c cyan,green \"npm run dev:server\" \"npm run dev:client\"",
     "dev:client": "npm run dev --workspace=@winboos/client",
     "dev:server": "npm run dev --workspace=@winboos/server",
     "build": "npm run build --workspace=@winboos/shared && npm run build --workspace=@winboos/server && npm run build --workspace=@winboos/client",
     "typecheck": "npm run typecheck --workspace=@winboos/shared && npm run typecheck --workspace=@winboos/server && npm run typecheck --workspace=@winboos/client"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }
