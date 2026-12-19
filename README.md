@@ -1,16 +1,16 @@
-# Winboos 98 (`v0.2.0`)
+# Winboos 98 (`v0.2.1`)
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.0`** (Motor Colaborativo em Tempo Real).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.2.1`** (Motor Colaborativo em Tempo Real & Hardening de Segurança).
 
 ---
 
-## O que já existe até a `v0.2.0`
+## O que já existe até a `v0.2.1`
 
-- **Motor Colaborativo em Tempo Real (WebSockets + Yjs):**
-  - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma e preservação em memória por 5 minutos para reconexões rápidas (`F5`).
-  - Sincronização ao vivo do ambiente da sala via `Y.Doc`: plano de fundo, posição dos ícones no Desktop, janelas compartilhadas (`scope: 'shared'`) e texto colaborativo via `Y.Text`.
+- **Motor Colaborativo em Tempo Real & Segurança (WebSockets + Yjs):**
+  - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma, grace period de 5 minutos, validação de `Origin` (anti-CSWSH), limites de payload/documento/conexões/rate limit e cabeçalhos HTTP defensivos.
+  - Sincronização ao vivo do ambiente da sala via `Y.Doc` com validação rigorosa de schema e limites para todos os dados recebidos (plano de fundo, ícones, janelas `shared`, texto colaborativo via `Y.Text` e `Awareness`), URLs externas restritas a `https://` com `no-referrer` e códigos aleatórios de sala gerados com `crypto.getRandomValues`.
   - Presença em tempo real via `Awareness`: cursores remotos suaves com formato customizado, rastro e etiqueta retrô com apelido, indicador LED de status na bandeja, contador de participantes online, lista real de usuários em **Meu Winboos** e notificações retrô de entrada/saída.
 - **Mural da Sala (`scope: 'shared'`):**
   - App colaborativo piloto com janela sincronizada (abrir, arrastar, redimensionar, focar, minimizar, maximizar e fechar) e edição simultânea de texto via `Y.Text`.
@@ -38,6 +38,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 
 - [x] **`v0.1.0` - Fundação, SO Win98 e Personalização:** Monorepo, área de trabalho, gerenciador de janelas, tela preta de login, vídeo/wallpaper, cursor customizável com rastros, seleção múltipla e janelas do sistema.
 - [x] **`v0.2.0` - Motor Colaborativo em Tempo Real:** Servidor WebSocket + Yjs, sincronização ao vivo do ambiente da sala (wallpaper, janelas colaborativas, ícones e Mural da Sala) e presença multiusuário (cursores customizados, rastros, notificações e lista de participantes online).
+- [x] **`v0.2.1` - Hardening de Segurança:** Limites de payload/conexões/rate limit e proteção anti-CSWSH no servidor, validação de schema Yjs/Awareness, sanitização de URLs (`https://` + `no-referrer`), compressão adaptativa de imagens até 15 MB e códigos de sala com entropia criptográfica.
 - [ ] **`v0.3.0` - Mini-Apps Colaborativos:** Bloco de Notas / Post-its no Desktop, Paint compartilhado e Chat retrô estilo MSN/mIRC.
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 
