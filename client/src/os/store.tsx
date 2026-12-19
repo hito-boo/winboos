@@ -400,16 +400,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
     }
 
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' ? window.innerHeight - 30 : 720;
-    const width = Math.min(def.defaultWidth, Math.max(def.minWidth, vw - 24));
-    const height = Math.min(def.defaultHeight, Math.max(def.minHeight, vh - 24));
+    const vw =
+      typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1280;
+    const isCompact = vw <= 640;
+    const taskbarH = isCompact ? 36 : 30;
+    const vh =
+      typeof window !== 'undefined'
+        ? Math.max(220, (window.visualViewport?.height ?? window.innerHeight) - taskbarH)
+        : 720;
+
+    const width = isCompact
+      ? Math.max(240, Math.min(def.defaultWidth, Math.round(vw - 12)))
+      : Math.min(def.defaultWidth, Math.max(def.minWidth, Math.round(vw - 24)));
+    const height = isCompact
+      ? Math.max(200, Math.min(def.defaultHeight, Math.round(vh - 12)))
+      : Math.min(def.defaultHeight, Math.max(def.minHeight, Math.round(vh - 24)));
 
     let x: number;
     let y: number;
-    if (options?.centered) {
-      x = Math.max(12, Math.round((vw - width) / 2));
-      y = Math.max(12, Math.round((vh - height) / 2));
+    if (options?.centered || isCompact) {
+      x = Math.max(6, Math.round((vw - width) / 2));
+      y = Math.max(6, Math.round((vh - height) / 2));
     } else {
       const step = cascadeCounterRef.current % 7;
       cascadeCounterRef.current += 1;
@@ -618,7 +629,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   const arrangeDesktopIcons = useCallback(() => {
-    const vh = typeof window !== 'undefined' ? window.innerHeight - 36 : 700;
+    const vw =
+      typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1280;
+    const taskbarH = vw <= 640 ? 42 : 36;
+    const vh =
+      typeof window !== 'undefined'
+        ? (window.visualViewport?.height ?? window.innerHeight) - taskbarH
+        : 700;
     const cellH = 88;
     const cellW = 86;
     const maxRows = Math.max(1, Math.floor((vh - 20) / cellH));

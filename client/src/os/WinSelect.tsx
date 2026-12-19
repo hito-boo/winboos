@@ -57,7 +57,7 @@ export function WinSelect<T extends string>({
   useEffect(() => {
     if (!open) return;
 
-    const handleMouseDown = (e: MouseEvent) => {
+    const handleOutsidePointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
         return;
@@ -74,12 +74,12 @@ export function WinSelect<T extends string>({
 
     const handleReposition = () => updateMenuPosition();
 
-    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', handleReposition);
     window.addEventListener('scroll', handleReposition, true);
     return () => {
-      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('pointerdown', handleOutsidePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);

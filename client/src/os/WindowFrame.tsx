@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { WindowConfig } from '@winboos/shared';
 import { WinIcon } from '../assets/icons';
 import type { ResizeCursorMode } from './cursors';
@@ -23,6 +23,17 @@ const RESIZE_DIRS: { dir: ResizeDir; cursorMode: ResizeCursorMode }[] = [
   { dir: 'se', cursorMode: 'nwse-resize' },
 ];
 
+function readViewportSize(): { width: number; height: number } {
+  if (typeof window === 'undefined') {
+    return { width: 1280, height: 720 };
+  }
+  const vv = window.visualViewport;
+  return {
+    width: Math.round(vv?.width ?? window.innerWidth),
+    height: Math.round(vv?.height ?? window.innerHeight),
+  };
+}
+
 export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, children }) => {
   const {
     focusWindow,
@@ -34,63 +45,115 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
   } = useOS();
 
   const draggingRef = useRef(false);
+  const [viewport, setViewport] = useState(readViewportSize);
 
-  const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+  useEffect(() => {
+    const update = () => setViewport(readViewportSize());
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const isCompact = viewport.width <= 640;
+  const taskbarH = isCompact ? 36 : 30;
+  const desktopH = Math.max(200, viewport.height - taskbarH);
+
+  // Visually adapt window bounds to smaller screens (mobile) without breaking desktop peers
+  const maxVisualW = Math.max(240, viewport.width - (isCompact ? 8 : 16));
+  const maxVisualH = Math.max(180, desktopH - (isCompact ? 8 : 16));
+  const displayWidth = isCompact ? Math.min(win.width, maxVisualW) : win.width;
+  const displayHeight = isCompact ? Math.min(win.height, maxVisualH) : win.height;
+  const displayX = isCompact
+    ? Math.max(4, Math.min(Math.max(4, viewport.width - displayWidth - 4), win.x))
+    : win.x;
+  const displayY = isCompact
+    ? Math.max(4, Math.min(Math.max(4, desktopH - displayHeight - 4), win.y))
+    : Math.max(0, Math.min(Math.max(0, desktopH - 32), win.y));
+
+  const handleTitlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const isTouch = e.pointerType === 'touch';
+    if (!isTouch && e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
 
+    e.stopPropagation();
     focusWindow(win.id);
     if (win.maximized) return;
 
     draggingRef.current = true;
-    const startMouseX = e.clientX;
-    const startMouseY = e.clientY;
-    const startX = win.x;
-    const startY = win.y;
+    const pointerId = e.pointerId;
+    const startPointerX = e.clientX;
+    const startPointerY = e.clientY;
+    const startX = displayX;
+    const startY = displayY;
 
-    const handleMove = (moveEvent: MouseEvent) => {
-      if (!draggingRef.current) return;
-      const dx = moveEvent.clientX - startMouseX;
-      const dy = moveEvent.clientY - startMouseY;
-      const maxX = Math.max(0, window.innerWidth - 100);
-      const maxY = Math.max(0, window.innerHeight - 62);
-      const nextX = Math.max(-win.width + 100, Math.min(maxX, startX + dx));
-      const nextY = Math.max(0, Math.min(maxY, startY + dy));
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (!draggingRef.current || moveEvent.pointerId !== pointerId) return;
+      const dx = moveEvent.clientX - startPointerX;
+      const dy = moveEvent.clientY - startPointerY;
+      const vw = window.visualViewport?.width ?? window.innerWidth;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const compactNow = vw <= 640;
+      const tbH = compactNow ? 36 : 30;
+      const availH = Math.max(200, vh - tbH);
+
+      const minX = compactNow ? 4 : -displayWidth + 100;
+      const maxX = compactNow
+        ? Math.max(4, vw - displayWidth - 4)
+        : Math.max(0, vw - 100);
+      const maxY = compactNow
+        ? Math.max(4, availH - Math.min(displayHeight, 64))
+        : Math.max(0, availH - 32);
+
+      const nextX = Math.round(Math.max(minX, Math.min(maxX, startX + dx)));
+      const nextY = Math.round(Math.max(0, Math.min(maxY, startY + dy)));
       moveWindow(win.id, nextX, nextY);
     };
 
-    const handleUp = () => {
+    const handleEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
       draggingRef.current = false;
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
     };
 
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
   };
 
-  const handleResizeMouseDown =
-    (dir: ResizeDir, cursorMode: ResizeCursorMode) => (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || !win.resizable || win.maximized) return;
+  const handleResizePointerDown =
+    (dir: ResizeDir, cursorMode: ResizeCursorMode) => (e: React.PointerEvent<HTMLDivElement>) => {
+      const isTouch = e.pointerType === 'touch';
+      if ((!isTouch && e.button !== 0) || !win.resizable || win.maximized) return;
       e.stopPropagation();
       e.preventDefault();
       focusWindow(win.id);
 
-      document.body.dataset.activeResizeCursor = cursorMode;
+      if (!isTouch) {
+        document.body.dataset.activeResizeCursor = cursorMode;
+      }
 
-      const startMouseX = e.clientX;
-      const startMouseY = e.clientY;
-      const startX = win.x;
-      const startY = win.y;
-      const startW = win.width;
-      const startH = win.height;
-      const minW = win.minWidth;
-      const minH = win.minHeight;
-      const maxDesktopH = window.innerHeight - 30;
+      const pointerId = e.pointerId;
+      const startPointerX = e.clientX;
+      const startPointerY = e.clientY;
+      const startX = displayX;
+      const startY = displayY;
+      const startW = displayWidth;
+      const startH = displayHeight;
+      const vw = window.visualViewport?.width ?? window.innerWidth;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const maxDesktopH = Math.max(200, vh - (vw <= 640 ? 36 : 30));
+      const minW = Math.min(win.minWidth, Math.max(240, vw - 12));
+      const minH = Math.min(win.minHeight, Math.max(180, maxDesktopH - 12));
 
-      const handleMove = (moveEvent: MouseEvent) => {
-        const dx = moveEvent.clientX - startMouseX;
-        const dy = moveEvent.clientY - startMouseY;
+      const handleMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+        const dx = moveEvent.clientX - startPointerX;
+        const dy = moveEvent.clientY - startPointerY;
 
         let nextX = startX;
         let nextY = startY;
@@ -98,7 +161,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
         let nextH = startH;
 
         if (dir.includes('e')) {
-          nextW = Math.max(minW, Math.min(window.innerWidth - startX, startW + dx));
+          nextW = Math.max(minW, Math.min(vw - startX, startW + dx));
         }
         if (dir.includes('s')) {
           nextH = Math.max(minH, Math.min(maxDesktopH - startY, startH + dy));
@@ -114,17 +177,26 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
           nextH = startH - (nextY - startY);
         }
 
-        resizeWindow(win.id, nextX, nextY, nextW, nextH);
+        resizeWindow(
+          win.id,
+          Math.round(nextX),
+          Math.round(nextY),
+          Math.round(nextW),
+          Math.round(nextH),
+        );
       };
 
-      const handleUp = () => {
+      const handleEnd = (endEvent: PointerEvent) => {
+        if (endEvent.pointerId !== pointerId) return;
         delete document.body.dataset.activeResizeCursor;
-        window.removeEventListener('mousemove', handleMove);
-        window.removeEventListener('mouseup', handleUp);
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleEnd);
+        window.removeEventListener('pointercancel', handleEnd);
       };
 
-      window.addEventListener('mousemove', handleMove);
-      window.addEventListener('mouseup', handleUp);
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleEnd);
+      window.addEventListener('pointercancel', handleEnd);
     };
 
   const frameStyle: React.CSSProperties = win.maximized
@@ -136,10 +208,10 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
         zIndex: win.zIndex,
       }
     : {
-        left: win.x,
-        top: win.y,
-        width: win.width,
-        height: win.height,
+        left: displayX,
+        top: displayY,
+        width: displayWidth,
+        height: displayHeight,
         zIndex: win.zIndex,
       };
 
@@ -147,7 +219,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
     <section
       className={`w98-window ${isActive ? 'is-active' : ''} ${win.maximized ? 'is-maximized' : ''}`}
       style={frameStyle}
-      onMouseDown={() => focusWindow(win.id)}
+      onPointerDown={() => focusWindow(win.id)}
       aria-label={win.title}
       data-window-id={win.id}
       data-app-id={win.appId}
@@ -155,7 +227,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
     >
       <div
         className="w98-titlebar"
-        onMouseDown={handleTitleMouseDown}
+        onPointerDown={handleTitlePointerDown}
         onDoubleClick={() => win.resizable && toggleMaximizeWindow(win.id)}
       >
         <div className="w98-titlebar-left">
@@ -179,6 +251,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
             className="w98-win-btn"
             title="Minimizar"
             aria-label="Minimizar"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               minimizeWindow(win.id);
@@ -193,6 +266,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
               className="w98-win-btn"
               title={win.maximized ? 'Restaurar' : 'Maximizar'}
               aria-label={win.maximized ? 'Restaurar' : 'Maximizar'}
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 toggleMaximizeWindow(win.id);
@@ -207,6 +281,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
             className="w98-win-btn"
             title="Fechar"
             aria-label="Fechar"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               closeWindow(win.id);
@@ -226,7 +301,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, isActive, childre
             key={dir}
             className={`w98-resize-handle w98-resize-${dir}`}
             data-resize-cursor={cursorMode}
-            onMouseDown={handleResizeMouseDown(dir, cursorMode)}
+            onPointerDown={handleResizePointerDown(dir, cursorMode)}
           />
         ))}
     </section>

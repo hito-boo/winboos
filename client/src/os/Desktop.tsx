@@ -24,6 +24,8 @@ interface DesktopProps {
 
 const ICON_HIT_W = 74;
 const ICON_HIT_H = 68;
+const TOUCH_LONG_PRESS_MS = 500;
+const TOUCH_DOUBLE_TAP_MS = 450;
 
 function rectsIntersect(
   a: { left: number; top: number; width: number; height: number },
@@ -54,48 +56,89 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const desktopRef = useRef<HTMLElement | null>(null);
   const iconsRef = useRef(desktopIcons);
   iconsRef.current = desktopIcons;
+  const lastTouchTapRef = useRef<{ iconId: string; time: number } | null>(null);
 
   useEffect(() => {
-    const closeMenu = () => setContextMenu(null);
-    window.addEventListener('click', closeMenu);
+    const closeMenu = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.w98-context-menu')) return;
+      setContextMenu(null);
+    };
+    window.addEventListener('pointerdown', closeMenu);
     window.addEventListener('blur', closeMenu);
     return () => {
-      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('pointerdown', closeMenu);
       window.removeEventListener('blur', closeMenu);
     };
   }, []);
 
-  const handleDesktopMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+  const openContextMenuAt = (clientX: number, clientY: number) => {
+    const menuW = 176;
+    const menuH = 182;
+    const taskbarH = window.innerWidth <= 640 ? 36 : 30;
+    const x = Math.min(clientX, window.innerWidth - menuW - 6);
+    const y = Math.min(clientY, window.innerHeight - taskbarH - menuH - 6);
+    setContextMenu({ x: Math.max(4, x), y: Math.max(4, y) });
+  };
+
+  const handleDesktopPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     onDesktopInteract();
     if (e.target !== e.currentTarget) return;
 
     setContextMenu(null);
 
-    if (e.button !== 0) return;
+    const isTouch = e.pointerType === 'touch';
+    if (!isTouch && e.button !== 0) return;
 
     const container = desktopRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
 
+    const pointerId = e.pointerId;
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
     const startX = e.clientX - rect.left;
     const startY = e.clientY - rect.top;
     const additive = e.ctrlKey || e.metaKey;
     const baseSelection = additive ? selectedIconIds : [];
+    const dragThreshold = isTouch ? 8 : 4;
 
     if (!additive) {
       setSelectedIconIds([]);
     }
 
     let draggingMarquee = false;
+    let longPressTriggered = false;
+    let longPressTimer: number | null = null;
 
-    const handleMove = (moveEvent: MouseEvent) => {
+    if (isTouch) {
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = null;
+        if (!draggingMarquee) {
+          longPressTriggered = true;
+          openContextMenuAt(startClientX, startClientY);
+        }
+      }, TOUCH_LONG_PRESS_MS);
+    }
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId || longPressTriggered) return;
+
       const curX = Math.max(0, Math.min(rect.width, moveEvent.clientX - rect.left));
       const curY = Math.max(0, Math.min(rect.height, moveEvent.clientY - rect.top));
       const dx = curX - startX;
       const dy = curY - startY;
 
-      if (!draggingMarquee && Math.hypot(dx, dy) < 4) return;
+      if (!draggingMarquee && Math.hypot(dx, dy) < dragThreshold) return;
       draggingMarquee = true;
+      clearLongPress();
 
       const nextBox: MarqueeRect = {
         left: Math.min(startX, curX),
@@ -124,14 +167,18 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       }
     };
 
-    const handleUp = () => {
+    const cleanup = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      clearLongPress();
       setMarquee(null);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
     };
 
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -140,12 +187,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     }
     e.preventDefault();
     onDesktopInteract();
-
-    const menuW = 176;
-    const menuH = 174;
-    const x = Math.min(e.clientX, window.innerWidth - menuW - 6);
-    const y = Math.min(e.clientY, window.innerHeight - 30 - menuH - 6);
-    setContextMenu({ x: Math.max(4, x), y: Math.max(4, y) });
+    openContextMenuAt(e.clientX, e.clientY);
   };
 
   const triggerRefresh = () => {
@@ -154,31 +196,35 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     window.setTimeout(() => setRefreshing(false), 160);
   };
 
-  const handleIconMouseDown = (icon: DesktopIconConfig) => (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
+  const handleIconPointerDown = (icon: DesktopIconConfig) => (e: React.PointerEvent) => {
+    const isTouch = e.pointerType === 'touch';
+    if (!isTouch && e.button !== 0) return;
     e.stopPropagation();
     onDesktopInteract();
     setContextMenu(null);
 
     const toggleKey = e.ctrlKey || e.metaKey;
+    const wasSelectedBefore = selectedIconIds.includes(icon.id);
     let activeIds: string[];
 
     if (toggleKey) {
-      if (selectedIconIds.includes(icon.id)) {
+      if (wasSelectedBefore) {
         activeIds = selectedIconIds.filter((id) => id !== icon.id);
       } else {
         activeIds = [...selectedIconIds, icon.id];
       }
       setSelectedIconIds(activeIds);
-    } else if (selectedIconIds.includes(icon.id)) {
+    } else if (wasSelectedBefore) {
       activeIds = selectedIconIds;
     } else {
       activeIds = [icon.id];
       setSelectedIconIds(activeIds);
     }
 
-    const startMouseX = e.clientX;
-    const startMouseY = e.clientY;
+    const pointerId = e.pointerId;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const dragThreshold = isTouch ? 8 : 5;
     const initialPositions = new Map<string, { x: number; y: number }>();
     for (const item of iconsRef.current) {
       if (activeIds.includes(item.id)) {
@@ -188,36 +234,64 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
 
     let moved = false;
 
-    const handleMove = (moveEvent: MouseEvent) => {
-      const dx = moveEvent.clientX - startMouseX;
-      const dy = moveEvent.clientY - startMouseY;
-      if (!moved && Math.hypot(dx, dy) < 5) return;
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < dragThreshold) return;
       moved = true;
 
-      const maxX = Math.max(8, window.innerWidth - 82);
-      const maxY = Math.max(8, window.innerHeight - 110);
+      const containerRect = desktopRef.current?.getBoundingClientRect();
+      const maxX = Math.max(8, (containerRect?.width ?? window.innerWidth) - 78);
+      const maxY = Math.max(8, (containerRect?.height ?? window.innerHeight - 36) - 76);
       const updates: Record<string, { x: number; y: number }> = {};
 
       initialPositions.forEach((origin, id) => {
         updates[id] = {
-          x: Math.max(4, Math.min(maxX, origin.x + dx)),
-          y: Math.max(4, Math.min(maxY, origin.y + dy)),
+          x: Math.max(4, Math.min(maxX, Math.round(origin.x + dx))),
+          y: Math.max(4, Math.min(maxY, Math.round(origin.y + dy))),
         };
       });
 
       moveDesktopIcons(updates);
     };
 
-    const handleUp = () => {
-      if (!moved && !toggleKey && selectedIconIds.length > 1 && selectedIconIds.includes(icon.id)) {
+    const handleEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+
+      if (moved || endEvent.type === 'pointercancel') {
+        lastTouchTapRef.current = null;
+        return;
+      }
+
+      if (isTouch) {
+        const now = Date.now();
+        const prevTap = lastTouchTapRef.current;
+        const isQuickSecondTap =
+          prevTap !== null &&
+          prevTap.iconId === icon.id &&
+          now - prevTap.time <= TOUCH_DOUBLE_TAP_MS;
+
+        if (wasSelectedBefore || isQuickSecondTap) {
+          lastTouchTapRef.current = null;
+          openApp(icon.appId as AppId);
+        } else {
+          lastTouchTapRef.current = { iconId: icon.id, time: now };
+        }
+        return;
+      }
+
+      if (!toggleKey && selectedIconIds.length > 1 && wasSelectedBefore) {
         setSelectedIconIds([icon.id]);
       }
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
     };
 
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
   };
 
   return (
@@ -225,7 +299,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       ref={desktopRef}
       className={`winboos-desktop ${refreshing ? 'is-refreshing' : ''}`}
       style={getWallpaperStyle(wallpaper)}
-      onMouseDown={handleDesktopMouseDown}
+      onPointerDown={handleDesktopPointerDown}
       onContextMenu={handleContextMenu}
       aria-label="Área de Trabalho Winboos 98"
     >
@@ -237,7 +311,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
             type="button"
             className={`desktop-icon ${isSelected ? 'is-selected' : ''}`}
             style={{ left: icon.x, top: icon.y }}
-            onMouseDown={handleIconMouseDown(icon)}
+            onPointerDown={handleIconPointerDown(icon)}
             onDoubleClick={(e) => {
               e.stopPropagation();
               openApp(icon.appId as AppId);
@@ -276,6 +350,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
           className="w98-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           role="menu"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           <button

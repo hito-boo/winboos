@@ -350,7 +350,29 @@ export const CursorLayer: React.FC = () => {
   }, [hotspot.x, hotspot.y, resizeMode, visible, inPreviewZone, applyTransform]);
 
   useEffect(() => {
-    const handleMove = (e: MouseEvent) => {
+    let touchHideTimer: number | null = null;
+
+    const clearTouchHideTimer = () => {
+      if (touchHideTimer !== null) {
+        window.clearTimeout(touchHideTimer);
+        touchHideTimer = null;
+      }
+    };
+
+    const handlePointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        // Hide fake local cursor on touchscreens so it never gets stuck under a finger,
+        // while still sharing tap/drag position transiently with remote peers
+        clearTouchHideTimer();
+        posRef.current = null;
+        resizeModeRef.current = null;
+        setVisible(false);
+        setResizeMode(null);
+        clearTrail();
+        updateLocalPointer(e.clientX, e.clientY, true);
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const insidePreview = Boolean(target?.closest('[data-cursor-preview-zone="true"]'));
 
@@ -380,7 +402,17 @@ export const CursorLayer: React.FC = () => {
       }
     };
 
+    const handleTouchEnd = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      clearTouchHideTimer();
+      touchHideTimer = window.setTimeout(() => {
+        touchHideTimer = null;
+        updateLocalPointer(0, 0, false);
+      }, 900);
+    };
+
     const handleLeave = () => {
+      clearTouchHideTimer();
       posRef.current = null;
       resizeModeRef.current = null;
       setVisible(false);
@@ -390,10 +422,17 @@ export const CursorLayer: React.FC = () => {
       updateLocalPointer(0, 0, false);
     };
 
-    window.addEventListener('pointermove', handleMove, { passive: true });
+    window.addEventListener('pointerdown', handlePointer, { passive: true });
+    window.addEventListener('pointermove', handlePointer, { passive: true });
+    window.addEventListener('pointerup', handleTouchEnd, { passive: true });
+    window.addEventListener('pointercancel', handleTouchEnd, { passive: true });
     document.addEventListener('mouseleave', handleLeave);
     return () => {
-      window.removeEventListener('pointermove', handleMove);
+      clearTouchHideTimer();
+      window.removeEventListener('pointerdown', handlePointer);
+      window.removeEventListener('pointermove', handlePointer);
+      window.removeEventListener('pointerup', handleTouchEnd);
+      window.removeEventListener('pointercancel', handleTouchEnd);
       document.removeEventListener('mouseleave', handleLeave);
     };
   }, [applyTransform, clearTrail, updateLocalPointer]);

@@ -185,7 +185,7 @@ export const WinColorPicker: React.FC<WinColorPickerProps> = ({
   useEffect(() => {
     if (!open) return;
 
-    const handleMouseDown = (e: MouseEvent) => {
+    const handleOutsidePointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || popupRef.current?.contains(target)) {
         return;
@@ -200,12 +200,12 @@ export const WinColorPicker: React.FC<WinColorPickerProps> = ({
       }
     };
 
-    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', updatePopupPosition);
     window.addEventListener('scroll', updatePopupPosition, true);
     return () => {
-      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('pointerdown', handleOutsidePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', updatePopupPosition);
       window.removeEventListener('scroll', updatePopupPosition, true);
@@ -321,7 +321,7 @@ export const WinColorPicker: React.FC<WinColorPickerProps> = ({
             aria-label={ariaLabel}
             className="w98-color-popup"
             style={{ left: popupPos.left, top: popupPos.top, width: POPUP_W }}
-            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="w98-color-popup-title">
               <span>Selecionar Cor</span>
