@@ -106,9 +106,6 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
               </div>
             ))}
           </div>
-          <span style={{ color: '#404040', fontSize: 10 }}>
-            Presença sincronizada ao vivo via WebSockets + Yjs Awareness.
-          </span>
         </div>
       </fieldset>
 

@@ -127,7 +127,7 @@ export const RoomBoardApp: React.FC<AppComponentProps> = () => {
   const onlineCount = remoteUsers.length + 1;
   const statusLabel =
     connectionStatus === 'connected'
-      ? 'Sincronizado via Y.Text'
+      ? 'Conectado'
       : connectionStatus === 'reconnecting'
         ? 'Reconectando...'
         : connectionStatus === 'connecting'

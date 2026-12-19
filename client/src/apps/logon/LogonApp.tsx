@@ -69,7 +69,7 @@ export const LogonApp: React.FC<AppComponentProps> = ({ onClose }) => {
           <strong>Sala e Identificação - Winboos 98</strong>
           <span>
             Altere seu apelido, troque de sala ou copie o link de convite. Esta janela é{' '}
-            <strong>local</strong> - suas preferências ficam salvas neste navegador.
+            <strong>local</strong>: suas preferências ficam salvas neste navegador.
           </span>
         </div>
       </div>

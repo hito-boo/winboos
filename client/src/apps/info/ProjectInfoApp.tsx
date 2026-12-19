@@ -58,7 +58,7 @@ export const ProjectInfoApp: React.FC<AppComponentProps> = ({ onClose }) => {
       </div>
 
       <fieldset className="w98-fieldset" style={{ padding: '6px 9px 7px' }}>
-        <legend>A Ideia</legend>
+        <legend>O Projeto</legend>
         <div style={{ lineHeight: 1.38 }}>
           O <strong>Winboos</strong> é um ambiente virtual interativo inspirado no Windows 98,
           criado para que pessoas possam se reunir em salas compartilhadas, personalizar o espaço
@@ -87,9 +87,6 @@ export const ProjectInfoApp: React.FC<AppComponentProps> = ({ onClose }) => {
                 {tech}
               </span>
             ))}
-          </div>
-          <div style={{ fontSize: 10, color: '#333333' }}>
-            Construído em monorepo TypeScript com apoio do <strong>Google Antigravity</strong>.
           </div>
         </div>
       </fieldset>
