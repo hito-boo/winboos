@@ -106,6 +106,8 @@ export const YDOC_KEYS = {
   SCRATCHPAD: 'scratchpad',
   FILES: 'files',
   POSTITS: 'postits',
+  PAINT_OPS: 'paint-ops',
+  PAINT_META: 'paint-meta',
 } as const;
 
 export const MAX_NICKNAME_LENGTH = 24;

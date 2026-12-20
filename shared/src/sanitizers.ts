@@ -19,16 +19,26 @@ import {
   DEFAULT_POSTIT_HEIGHT,
   DEFAULT_POSTIT_WIDTH,
   MAX_FILE_NAME_LENGTH,
+  MAX_GIF_FILE_DATA_URL_LENGTH,
   MAX_IMAGE_FILE_DATA_URL_LENGTH,
+  MAX_PAINT_SIZE,
+  MAX_POINTS_PER_STROKE,
   MAX_POSTIT_CHARS,
   MAX_POSTIT_HEIGHT,
   MAX_POSTIT_WIDTH,
   MAX_TEXT_FILE_CHARS,
+  MIN_PAINT_SIZE,
   MIN_POSTIT_HEIGHT,
   MIN_POSTIT_WIDTH,
+  PAINT_CANVAS_HEIGHT,
+  PAINT_CANVAS_WIDTH,
   POSTIT_COLOR_ORDER,
   type DesktopFileKind,
   type DesktopFileRecord,
+  type PaintOperation,
+  type PaintPoint,
+  type PaintPreview,
+  type PaintTool,
   type PostItColor,
   type PostItPresetColor,
   type PostItRecord,
@@ -67,7 +77,18 @@ const VALID_WALLPAPER_FITS: ReadonlySet<WallpaperFitMode> = new Set([
 
 const VALID_POSTIT_COLORS: ReadonlySet<PostItPresetColor> = new Set(POSTIT_COLOR_ORDER);
 
+const VALID_PAINT_TOOLS: ReadonlySet<PaintTool> = new Set([
+  'brush',
+  'eraser',
+  'line',
+  'rect',
+  'ellipse',
+  'fill',
+]);
+
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const SAFE_DATA_PNG_REGEX = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+const SAFE_DATA_GIF_REGEX = /^data:image\/gif;base64,[A-Za-z0-9+/=]+$/;
 const CONTROL_OR_CSS_UNSAFE_REGEX = /[\u0000-\u001f\u007f"'\\()<>`\s]/;
 const BIDI_OVERRIDE_REGEX = /[\u202a-\u202e\u2066-\u2069]/g;
 const WINDOWS_RESERVED_FILENAME_REGEX = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -253,8 +274,8 @@ export function sanitizeWallpaperConfig(raw: unknown): WallpaperConfig {
 }
 
 export function sanitizeFileName(raw: unknown, kind: DesktopFileKind = 'text'): string {
-  const ext = kind === 'image' ? '.png' : '.txt';
-  const fallbackBase = kind === 'image' ? 'desenho' : 'nota';
+  const ext = kind === 'image' ? '.png' : kind === 'gif' ? '.gif' : '.txt';
+  const fallbackBase = kind === 'image' ? 'desenho' : kind === 'gif' ? 'animacao' : 'nota';
 
   if (typeof raw !== 'string') {
     return `${fallbackBase}${ext}`;
@@ -292,7 +313,7 @@ export function sanitizeDesktopFile(raw: unknown): DesktopFileRecord | null {
   if (!id) return null;
 
   const kind: DesktopFileKind | null =
-    obj.kind === 'text' || obj.kind === 'image' ? obj.kind : null;
+    obj.kind === 'text' || obj.kind === 'image' || obj.kind === 'gif' ? obj.kind : null;
   if (!kind) return null;
 
   const name = sanitizeFileName(obj.name, kind);
@@ -301,12 +322,20 @@ export function sanitizeDesktopFile(raw: unknown): DesktopFileRecord | null {
   if (kind === 'text') {
     if (typeof obj.content !== 'string') return null;
     content = obj.content.replace(/\u0000/g, '').slice(0, MAX_TEXT_FILE_CHARS);
+  } else if (kind === 'image') {
+    if (typeof obj.content !== 'string') return null;
+    const trimmed = obj.content.trim();
+    if (trimmed.length > MAX_IMAGE_FILE_DATA_URL_LENGTH || !SAFE_DATA_PNG_REGEX.test(trimmed)) {
+      return null;
+    }
+    content = trimmed;
   } else {
-    const safeImg = sanitizeImageUrl(obj.content, {
-      maxDataUrlLength: MAX_IMAGE_FILE_DATA_URL_LENGTH,
-    });
-    if (!safeImg) return null;
-    content = safeImg;
+    if (typeof obj.content !== 'string') return null;
+    const trimmed = obj.content.trim();
+    if (trimmed.length > MAX_GIF_FILE_DATA_URL_LENGTH || !SAFE_DATA_GIF_REGEX.test(trimmed)) {
+      return null;
+    }
+    content = trimmed;
   }
 
   const now = Date.now();
@@ -374,6 +403,135 @@ export function sanitizePostIt(raw: unknown): PostItRecord | null {
       clampNumber(obj.height, MIN_POSTIT_HEIGHT, MAX_POSTIT_HEIGHT, DEFAULT_POSTIT_HEIGHT),
     ),
     author: sanitizeNickname(obj.author),
+    updatedAt,
+  };
+}
+
+function sanitizePaintPoint(raw: unknown): PaintPoint | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const pt = raw as Partial<PaintPoint>;
+  if (typeof pt.x !== 'number' || !Number.isFinite(pt.x)) return null;
+  if (typeof pt.y !== 'number' || !Number.isFinite(pt.y)) return null;
+  return {
+    x: Math.round(clampNumber(pt.x, 0, PAINT_CANVAS_WIDTH, 0) * 10) / 10,
+    y: Math.round(clampNumber(pt.y, 0, PAINT_CANVAS_HEIGHT, 0) * 10) / 10,
+  };
+}
+
+function sanitizePaintPoints(raw: unknown): PaintPoint[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PaintPoint[] = [];
+  for (const item of raw) {
+    const pt = sanitizePaintPoint(item);
+    if (!pt) continue;
+    out.push(pt);
+    if (out.length >= MAX_POINTS_PER_STROKE) break;
+  }
+  return out;
+}
+
+export function sanitizePaintDataUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_IMAGE_FILE_DATA_URL_LENGTH) return undefined;
+  if (!SAFE_DATA_PNG_REGEX.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+export function sanitizePaintOperation(raw: unknown): PaintOperation | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<PaintOperation>;
+
+  const id = sanitizeEntityId(obj.id);
+  if (!id) return null;
+
+  if (typeof obj.tool !== 'string' || !VALID_PAINT_TOOLS.has(obj.tool as PaintTool)) {
+    return null;
+  }
+  const tool = obj.tool as PaintTool;
+  const color = sanitizeHexColor(obj.color, '#000000');
+  const size = Math.round(clampNumber(obj.size, MIN_PAINT_SIZE, MAX_PAINT_SIZE, 3));
+  const author = sanitizeNickname(obj.author);
+  const createdAt =
+    typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) && obj.createdAt > 0
+      ? Math.round(obj.createdAt)
+      : Date.now();
+
+  if (tool === 'fill') {
+    const from = obj.from ? sanitizePaintPoint(obj.from) : null;
+    return {
+      id,
+      author,
+      tool,
+      color,
+      size,
+      ...(from ? { from } : undefined),
+      createdAt,
+    };
+  }
+
+  if (tool === 'brush' || tool === 'eraser') {
+    const points = sanitizePaintPoints(obj.points);
+    if (points.length === 0) return null;
+    return { id, author, tool, color, size, points, createdAt };
+  }
+
+  const from = sanitizePaintPoint(obj.from);
+  const to = sanitizePaintPoint(obj.to);
+  if (!from || !to) return null;
+
+  return {
+    id,
+    author,
+    tool,
+    color,
+    size,
+    from,
+    to,
+    filled: Boolean(obj.filled),
+    createdAt,
+  };
+}
+
+export function sanitizePaintPreview(raw: unknown): PaintPreview | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<PaintPreview>;
+
+  const rawTool = obj.tool as string | undefined;
+  if (
+    typeof rawTool !== 'string' ||
+    !VALID_PAINT_TOOLS.has(rawTool as PaintTool) ||
+    rawTool === 'fill'
+  ) {
+    return null;
+  }
+  const tool = rawTool as Exclude<PaintTool, 'fill'>;
+  const color = sanitizeHexColor(obj.color, '#000000');
+  const size = Math.round(clampNumber(obj.size, MIN_PAINT_SIZE, MAX_PAINT_SIZE, 3));
+  const author = sanitizeNickname(obj.author);
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+      ? Math.round(obj.updatedAt)
+      : Date.now();
+
+  if (tool === 'brush' || tool === 'eraser') {
+    const points = sanitizePaintPoints(obj.points);
+    if (points.length === 0) return null;
+    return { author, tool, color, size, points, updatedAt };
+  }
+
+  const from = sanitizePaintPoint(obj.from);
+  const to = sanitizePaintPoint(obj.to);
+  if (!from || !to) return null;
+
+  return {
+    author,
+    tool,
+    color,
+    size,
+    from,
+    to,
+    filled: Boolean(obj.filled),
     updatedAt,
   };
 }

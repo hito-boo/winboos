@@ -1,4 +1,4 @@
-export type DesktopFileKind = 'text' | 'image';
+export type DesktopFileKind = 'text' | 'image' | 'gif';
 
 export interface DesktopFileRecord {
   id: string;
@@ -135,11 +135,16 @@ export function resolvePostItTheme(color: PostItColor): {
   return POSTIT_COLOR_STYLES.yellow;
 }
 
+// Virtual Desktop File limits
 export const MAX_DESKTOP_FILES = 16;
 export const MAX_FILE_NAME_LENGTH = 48;
 export const MAX_TEXT_FILE_CHARS = 30_000;
-export const MAX_IMAGE_FILE_DATA_URL_LENGTH = 320_000;
+export const MAX_TEXT_IMPORT_BYTES = 256 * 1024; // 256 KB
+export const MAX_IMAGE_FILE_DATA_URL_LENGTH = 320_000; // ~240 KB PNG
+export const MAX_GIF_FILE_BYTES = 240 * 1024; // 240 KB binary GIF
+export const MAX_GIF_FILE_DATA_URL_LENGTH = 330_000; // ~240 KB base64 GIF
 
+// Post-it limits
 export const MAX_POSTITS = 24;
 export const MAX_POSTIT_CHARS = 300;
 export const DEFAULT_POSTIT_WIDTH = 196;
@@ -159,3 +164,77 @@ export function getFileTextDocKey(fileId: string): string {
 export function getNotepadDraftDocKey(windowId: string): string {
   return `${NOTEPAD_DRAFT_KEY_PREFIX}${windowId}`;
 }
+
+// Collaborative Paint (MS Paint 98)
+export type PaintTool = 'brush' | 'eraser' | 'line' | 'rect' | 'ellipse' | 'fill';
+
+export interface PaintPoint {
+  x: number;
+  y: number;
+}
+
+export interface PaintOperation {
+  id: string;
+  author: string;
+  tool: PaintTool;
+  color: string;
+  size: number;
+  points?: PaintPoint[];
+  from?: PaintPoint;
+  to?: PaintPoint;
+  filled?: boolean;
+  createdAt: number;
+}
+
+export interface PaintPreview {
+  author: string;
+  tool: Exclude<PaintTool, 'fill'>;
+  color: string;
+  size: number;
+  points?: PaintPoint[];
+  from?: PaintPoint;
+  to?: PaintPoint;
+  filled?: boolean;
+  updatedAt: number;
+}
+
+export const PAINT_CANVAS_WIDTH = 720;
+export const PAINT_CANVAS_HEIGHT = 480;
+export const DEFAULT_PAINT_BG_COLOR = '#ffffff';
+export const MAX_PAINT_OPS = 450;
+export const MAX_POINTS_PER_STROKE = 220;
+export const MIN_PAINT_SIZE = 1;
+export const MAX_PAINT_SIZE = 28;
+
+export const PAINT_PALETTE_28: readonly string[] = [
+  // Row 1 (classic MS Paint 98 dark/primary row)
+  '#000000',
+  '#808080',
+  '#800000',
+  '#808000',
+  '#008000',
+  '#008080',
+  '#000080',
+  '#800080',
+  '#808040',
+  '#004040',
+  '#0080ff',
+  '#004080',
+  '#4000ff',
+  '#804000',
+  // Row 2 (classic MS Paint 98 bright/pastel row)
+  '#ffffff',
+  '#c0c0c0',
+  '#ff0000',
+  '#ffff00',
+  '#00ff00',
+  '#00ffff',
+  '#0000ff',
+  '#ff00ff',
+  '#ffff80',
+  '#00ff80',
+  '#80ffff',
+  '#8080ff',
+  '#ff0080',
+  '#ff8040',
+] as const;
