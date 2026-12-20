@@ -16,7 +16,11 @@ export const WindowManager: React.FC = () => {
 
         return (
           <WindowFrame key={win.id} win={win} isActive={win.id === activeWindowId}>
-            <AppComponent windowId={win.id} onClose={() => closeWindow(win.id)} />
+            <AppComponent
+              windowId={win.id}
+              fileId={win.fileId}
+              onClose={() => closeWindow(win.id)}
+            />
           </WindowFrame>
         );
       })}

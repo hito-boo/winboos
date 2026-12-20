@@ -8,17 +8,27 @@ import React, {
   useState,
 } from 'react';
 import type * as Y from 'yjs';
+import type { WebsocketProvider } from 'y-websocket';
 import {
   DEFAULT_CURSOR_CONFIG,
   DEFAULT_WALLPAPER_CONFIG,
+  MAX_DESKTOP_FILES,
+  MAX_SHARED_WINDOWS,
   MAX_SHARED_ZINDEX,
+  MAX_TEXT_FILE_CHARS,
   generateRoomCode,
+  getFileTextDocKey,
   sanitizeCursorConfig,
+  sanitizeDesktopFile,
+  sanitizeFileName,
+  sanitizeImageUrl,
   sanitizeNickname,
   sanitizeRoomCode,
   sanitizeWallpaperConfig,
   type ConnectionStatus,
   type CursorConfig,
+  type DesktopFileKind,
+  type DesktopFileRecord,
   type DesktopIconConfig,
   type MarqueeBox,
   type RemotePresence,
@@ -27,6 +37,7 @@ import {
   type WindowConfig,
 } from '@winboos/shared';
 import { getAppDefinition, type AppId } from '../apps/registry';
+import { createPostIt } from '../apps/notepad/usePostItsSync';
 import { RoomSyncSession } from './sync';
 
 const LOCAL_PROFILE_KEY = 'winboos:v1:local-profile';
@@ -37,26 +48,76 @@ interface SharedRoomState {
   wallpaper: WallpaperConfig;
   windows: WindowConfig[];
   desktopIcons: DesktopIconConfig[];
+  desktopFiles: DesktopFileRecord[];
 }
 
 interface StoredLocalProfile {
   profile: UserProfile;
 }
 
-const DEFAULT_DESKTOP_ICONS: DesktopIconConfig[] = [
-  { id: 'icon-about', appId: 'about', label: 'Meu Winboos', icon: 'computer', scope: 'local', x: 14, y: 14 },
-  { id: 'icon-display', appId: 'display-properties', label: 'Vídeo', icon: 'display', scope: 'local', x: 14, y: 102 },
-  { id: 'icon-cursor', appId: 'cursor-settings', label: 'Cursor', icon: 'mouse', scope: 'local', x: 14, y: 190 },
-  { id: 'icon-logon', appId: 'logon', label: 'Sala / Logon', icon: 'logon', scope: 'local', x: 14, y: 278 },
-  { id: 'icon-project-info', appId: 'project-info', label: 'Sobre', icon: 'info', scope: 'local', x: 14, y: 366 },
-  { id: 'icon-room-board', appId: 'room-board', label: 'Mural da Sala', icon: 'board', scope: 'shared', x: 14, y: 454 },
+export interface OpenAppOptions {
+  centered?: boolean;
+  fileId?: string;
+  initialTitle?: string;
+}
+
+export interface SaveDesktopFileParams {
+  id?: string;
+  name: string;
+  kind: DesktopFileKind;
+  content: string;
+}
+
+const DESKTOP_GRID_PAD = 14;
+const DESKTOP_CELL_W = 86;
+const DESKTOP_CELL_H = 82;
+
+const BASE_DESKTOP_ICONS: readonly Omit<DesktopIconConfig, 'x' | 'y'>[] = [
+  { id: 'icon-about', appId: 'about', label: 'Meu Winboos', icon: 'computer', scope: 'local' },
+  { id: 'icon-display', appId: 'display-properties', label: 'Vídeo', icon: 'display', scope: 'local' },
+  { id: 'icon-cursor', appId: 'cursor-settings', label: 'Cursor', icon: 'mouse', scope: 'local' },
+  { id: 'icon-logon', appId: 'logon', label: 'Sala / Logon', icon: 'logon', scope: 'local' },
+  { id: 'icon-project-info', appId: 'project-info', label: 'Sobre', icon: 'info', scope: 'local' },
+  { id: 'icon-room-board', appId: 'room-board', label: 'Mural da Sala', icon: 'board', scope: 'shared' },
+  { id: 'icon-notepad', appId: 'notepad', label: 'Bloco de Notas', icon: 'notepad', scope: 'shared' },
+  { id: 'icon-postit', appId: 'postit', label: 'Post-it', icon: 'postit', scope: 'shared' },
 ];
+
+export const SYSTEM_DESKTOP_ICON_IDS: ReadonlySet<string> = new Set(
+  BASE_DESKTOP_ICONS.map((icon) => icon.id),
+);
+
+function getDesktopGridMetrics(): { vw: number; vh: number; maxRows: number } {
+  const vw =
+    typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1280;
+  const taskbarH = vw <= 640 ? 42 : 36;
+  const vh =
+    typeof window !== 'undefined'
+      ? Math.max(240, (window.visualViewport?.height ?? window.innerHeight) - taskbarH)
+      : 720;
+  const maxRows = Math.max(1, Math.floor((vh - 20) / DESKTOP_CELL_H));
+  return { vw, vh, maxRows };
+}
+
+function buildDefaultDesktopIcons(): DesktopIconConfig[] {
+  const { maxRows } = getDesktopGridMetrics();
+  return BASE_DESKTOP_ICONS.map((icon, index) => {
+    const col = Math.floor(index / maxRows);
+    const row = index % maxRows;
+    return {
+      ...icon,
+      x: DESKTOP_GRID_PAD + col * DESKTOP_CELL_W,
+      y: DESKTOP_GRID_PAD + row * DESKTOP_CELL_H,
+    };
+  });
+}
 
 function createDefaultSharedState(): SharedRoomState {
   return {
     wallpaper: { ...DEFAULT_WALLPAPER_CONFIG },
     windows: [],
-    desktopIcons: DEFAULT_DESKTOP_ICONS.map((icon) => ({ ...icon })),
+    desktopIcons: buildDefaultDesktopIcons(),
+    desktopFiles: [],
   };
 }
 
@@ -82,11 +143,47 @@ function syncRoomToUrl(roomCode: string): void {
   }
 }
 
-function generateUserId(): string {
+function generateId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+    return `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
   }
-  return `user-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function findFreeDesktopCell(existingIcons: readonly DesktopIconConfig[]): { x: number; y: number } {
+  const { vw, vh, maxRows } = getDesktopGridMetrics();
+  const maxCols = Math.max(2, Math.floor((vw - 20) / DESKTOP_CELL_W));
+
+  for (let col = 0; col < maxCols + 4; col += 1) {
+    for (let row = 0; row < maxRows; row += 1) {
+      const cx = DESKTOP_GRID_PAD + col * DESKTOP_CELL_W;
+      const cy = DESKTOP_GRID_PAD + row * DESKTOP_CELL_H;
+      const occupied = existingIcons.some(
+        (icon) => Math.abs(icon.x - cx) < 56 && Math.abs(icon.y - cy) < 56,
+      );
+      if (!occupied) {
+        return {
+          x: Math.min(Math.max(8, cx), Math.max(8, vw - 82)),
+          y: Math.min(Math.max(8, cy), Math.max(8, vh - 82)),
+        };
+      }
+    }
+  }
+
+  return { x: DESKTOP_GRID_PAD + DESKTOP_CELL_W, y: DESKTOP_GRID_PAD };
+}
+
+function triggerBrowserDownload(filename: string, content: string, mimeType: string): void {
+  if (typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function loadInitialLocalState(): {
@@ -102,7 +199,6 @@ function loadInitialLocalState(): {
     sessionActive = false;
   }
 
-  // Prefer tab-isolated sessionStorage when reloading an active tab (F5)
   if (sessionActive) {
     try {
       const rawSession = sessionStorage.getItem(SESSION_PROFILE_KEY);
@@ -116,7 +212,7 @@ function loadInitialLocalState(): {
             invitedRoom: urlRoom,
             hasLoggedIn: true,
             profile: {
-              id: tabProfile.id || generateUserId(),
+              id: tabProfile.id || generateId('user'),
               nickname: sanitizeNickname(tabProfile.nickname),
               roomCode,
               cursor: sanitizeCursorConfig(tabProfile.cursor),
@@ -139,7 +235,7 @@ function loadInitialLocalState(): {
         invitedRoom: urlRoom,
         hasLoggedIn: Boolean(sessionActive && savedProfile?.nickname?.trim()),
         profile: {
-          id: generateUserId(),
+          id: generateId('user'),
           nickname: savedProfile?.nickname ? sanitizeNickname(savedProfile.nickname, '') : '',
           roomCode,
           cursor: sanitizeCursorConfig(savedProfile?.cursor),
@@ -154,7 +250,7 @@ function loadInitialLocalState(): {
     invitedRoom: urlRoom,
     hasLoggedIn: false,
     profile: {
-      id: generateUserId(),
+      id: generateId('user'),
       nickname: '',
       roomCode: urlRoom || generateRoomCode(),
       cursor: { ...DEFAULT_CURSOR_CONFIG },
@@ -181,14 +277,20 @@ interface OSContextValue {
   connectionStatus: ConnectionStatus;
   isRoomSynced: boolean;
   remoteUsers: RemotePresence[];
-  scratchpadText: Y.Text | null;
+  ydoc: Y.Doc | null;
+  awareness: WebsocketProvider['awareness'] | null;
   localWindows: WindowConfig[];
   wallpaper: WallpaperConfig;
   sharedWindows: WindowConfig[];
   desktopIcons: DesktopIconConfig[];
+  desktopFiles: DesktopFileRecord[];
   windows: WindowConfig[];
   activeWindowId: string | null;
-  openApp: (appId: AppId, options?: { centered?: boolean }) => void;
+  openApp: (appId: AppId, options?: OpenAppOptions) => void;
+  updateWindowMeta: (
+    windowId: string,
+    meta: { title?: string; fileId?: string | null },
+  ) => void;
   closeWindow: (windowId: string) => void;
   focusWindow: (windowId: string) => void;
   minimizeWindow: (windowId: string) => void;
@@ -210,6 +312,12 @@ interface OSContextValue {
   arrangeDesktopIcons: () => void;
   moveDesktopIcon: (iconId: string, x: number, y: number) => void;
   moveDesktopIcons: (updates: Record<string, { x: number; y: number }>) => void;
+  saveDesktopFile: (params: SaveDesktopFileParams) => DesktopFileRecord | null;
+  updateDesktopFileRecordContent: (fileId: string, content: string) => void;
+  renameDesktopFile: (fileId: string, newName: string) => DesktopFileRecord | null;
+  deleteDesktopFile: (fileId: string) => void;
+  openDesktopFile: (fileId: string) => void;
+  downloadDesktopFile: (fileId: string) => void;
   resetSession: () => void;
 }
 
@@ -226,7 +334,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('offline');
   const [isRoomSynced, setIsRoomSynced] = useState<boolean>(false);
   const [remoteUsers, setRemoteUsers] = useState<RemotePresence[]>([]);
-  const [scratchpadText, setScratchpadText] = useState<Y.Text | null>(null);
+  const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
+  const [awareness, setAwareness] = useState<WebsocketProvider['awareness'] | null>(null);
 
   const syncRef = useRef<RoomSyncSession | null>(null);
   const userProfileRef = useRef<UserProfile>(userProfile);
@@ -237,14 +346,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   localWindowsRef.current = localWindows;
   const cascadeCounterRef = useRef<number>(0);
 
-  // Sync URL ?room=... once logged in
   useEffect(() => {
     if (hasLoggedIn) {
       syncRoomToUrl(userProfile.roomCode);
     }
   }, [hasLoggedIn, userProfile.roomCode]);
 
-  // Persist local profile in localStorage (defaults for new tabs) and sessionStorage (per-tab isolation on F5)
   useEffect(() => {
     try {
       const payload: StoredLocalProfile = { profile: userProfile };
@@ -256,7 +363,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   }, [userProfile]);
 
-  // Persist tab login flag in sessionStorage (survives F5, shows black login on new tab)
   useEffect(() => {
     try {
       if (hasLoggedIn) {
@@ -279,7 +385,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setConnectionStatus('offline');
       setIsRoomSynced(false);
       setRemoteUsers([]);
-      setScratchpadText(null);
+      setYdoc(null);
+      setAwareness(null);
       return;
     }
 
@@ -290,6 +397,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setRemoteUsers([]);
     setIsRoomSynced(false);
 
+    const defaultIconsNow = buildDefaultDesktopIcons();
+
     const session = new RoomSyncSession(
       roomCode,
       {
@@ -297,7 +406,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         nickname: currentProfile.nickname || 'Visitante98',
         cursor: currentProfile.cursor,
       },
-      DEFAULT_DESKTOP_ICONS,
+      defaultIconsNow,
       {
         onStatusChange: (status) => {
           setConnectionStatus(status);
@@ -305,7 +414,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         onSynced: (synced) => {
           setIsRoomSynced(synced);
           if (synced) {
-            session.ensureDefaultDesktopIcons(DEFAULT_DESKTOP_ICONS);
+            session.ensureDefaultDesktopIcons(defaultIconsNow);
           }
         },
         onWallpaperChange: (nextWallpaper) => {
@@ -328,6 +437,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             desktopIcons: nextIcons,
           }));
         },
+        onFilesChange: (nextFiles) => {
+          setSharedState((prev) => ({
+            ...prev,
+            desktopFiles: nextFiles,
+          }));
+        },
         onRemoteUsersChange: (users) => {
           setRemoteUsers(users);
         },
@@ -335,20 +450,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     );
 
     syncRef.current = session;
-    setScratchpadText(session.scratchpadText);
+    setYdoc(session.doc);
+    setAwareness(session.provider.awareness);
 
     return () => {
       session.destroy();
       if (syncRef.current === session) {
         syncRef.current = null;
       }
-      setScratchpadText(null);
+      setYdoc(null);
+      setAwareness(null);
       setIsRoomSynced(false);
       setRemoteUsers([]);
     };
   }, [hasLoggedIn, userProfile.roomCode]);
 
-  // Propagate local nickname / cursor updates to Awareness immediately
   useEffect(() => {
     if (!hasLoggedIn || !syncRef.current) return;
     syncRef.current.setLocalProfile({
@@ -373,33 +489,64 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     return top ? top.id : null;
   }, [windows]);
 
-  const openApp = useCallback((appId: AppId, options?: { centered?: boolean }) => {
+  const openApp = useCallback((appId: AppId, options?: OpenAppOptions) => {
     const def = getAppDefinition(appId);
     if (!def) return;
+
+    // Action-only apps (e.g., Post-it creates a sticky note directly on the Desktop)
+    if (appId === 'postit') {
+      createPostIt(syncRef.current?.doc ?? null, {
+        author: userProfileRef.current.nickname,
+      });
+      return;
+    }
+    if (def.actionOnly) return;
 
     const currentShared = sharedStateRef.current.windows;
     const currentLocal = localWindowsRef.current;
     const allWindows = [...currentShared, ...currentLocal];
     const nextZ = computeNextZIndex(currentShared, currentLocal);
 
-    if (def.singleton) {
-      const existing = allWindows.find((w) => w.appId === appId);
-      if (existing) {
-        const focused: WindowConfig = { ...existing, minimized: false, zIndex: nextZ };
-        if (existing.scope === 'shared') {
-          if (syncRef.current) {
-            syncRef.current.setSharedWindowImmediate(focused);
-          } else {
-            setSharedState((prev) => ({
-              ...prev,
-              windows: prev.windows.map((w) => (w.id === existing.id ? focused : w)),
-            }));
-          }
+    const focusExistingWindow = (existing: WindowConfig) => {
+      const focused: WindowConfig = {
+        ...existing,
+        minimized: false,
+        zIndex: nextZ,
+        ...(options?.initialTitle ? { title: options.initialTitle } : undefined),
+      };
+      if (existing.scope === 'shared') {
+        if (syncRef.current) {
+          syncRef.current.setSharedWindowImmediate(focused);
         } else {
-          setLocalWindows((prev) => prev.map((w) => (w.id === existing.id ? focused : w)));
+          setSharedState((prev) => ({
+            ...prev,
+            windows: prev.windows.map((w) => (w.id === existing.id ? focused : w)),
+          }));
         }
+      } else {
+        setLocalWindows((prev) => prev.map((w) => (w.id === existing.id ? focused : w)));
+      }
+    };
+
+    // If opening a specific virtual file, focus its existing window if already open
+    if (options?.fileId) {
+      const existingForFile = allWindows.find(
+        (w) => w.appId === appId && w.fileId === options.fileId,
+      );
+      if (existingForFile) {
+        focusExistingWindow(existingForFile);
         return;
       }
+    } else if (def.singleton) {
+      const existing = allWindows.find((w) => w.appId === appId);
+      if (existing) {
+        focusExistingWindow(existing);
+        return;
+      }
+    }
+
+    if (def.scope === 'shared' && currentShared.length >= MAX_SHARED_WINDOWS) {
+      return;
     }
 
     const vw =
@@ -430,12 +577,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       y = Math.min(Math.max(16, 44 + step * 26), Math.max(16, vh - height - 16));
     }
 
+    const defaultTitle =
+      def.id === 'notepad' && !options?.fileId ? 'Sem título - Bloco de Notas' : def.title;
+
     const newWin: WindowConfig = {
       id: `${appId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       appId: def.id,
-      title: def.title,
+      title: options?.initialTitle || defaultTitle,
       icon: def.icon,
       scope: def.scope,
+      ...(options?.fileId ? { fileId: options.fileId } : undefined),
       x,
       y,
       width,
@@ -496,6 +647,24 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
     },
     [],
+  );
+
+  const updateWindowMeta = useCallback(
+    (windowId: string, meta: { title?: string; fileId?: string | null }) => {
+      updateWindow(windowId, (w) => {
+        const next: WindowConfig = {
+          ...w,
+          ...(meta.title !== undefined ? { title: meta.title } : undefined),
+        };
+        if (meta.fileId === null) {
+          delete next.fileId;
+        } else if (meta.fileId !== undefined) {
+          next.fileId = meta.fileId;
+        }
+        return next;
+      });
+    },
+    [updateWindow],
   );
 
   const closeWindow = useCallback((windowId: string) => {
@@ -638,24 +807,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   const arrangeDesktopIcons = useCallback(() => {
-    const vw =
-      typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1280;
-    const taskbarH = vw <= 640 ? 42 : 36;
-    const vh =
-      typeof window !== 'undefined'
-        ? (window.visualViewport?.height ?? window.innerHeight) - taskbarH
-        : 700;
-    const cellH = 88;
-    const cellW = 86;
-    const maxRows = Math.max(1, Math.floor((vh - 20) / cellH));
+    const { maxRows } = getDesktopGridMetrics();
 
     const arranged = sharedStateRef.current.desktopIcons.map((icon, index) => {
       const col = Math.floor(index / maxRows);
       const row = index % maxRows;
       return {
         ...icon,
-        x: 14 + col * cellW,
-        y: 14 + row * cellH,
+        x: DESKTOP_GRID_PAD + col * DESKTOP_CELL_W,
+        y: DESKTOP_GRID_PAD + row * DESKTOP_CELL_H,
       };
     });
 
@@ -690,9 +850,172 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     syncRef.current?.moveDesktopIconsThrottled(updates);
   }, []);
 
+  const saveDesktopFile = useCallback((params: SaveDesktopFileParams): DesktopFileRecord | null => {
+    const currentFiles = sharedStateRef.current.desktopFiles;
+    const currentIcons = sharedStateRef.current.desktopIcons;
+    const author = sanitizeNickname(userProfileRef.current.nickname);
+    const safeName = sanitizeFileName(params.name, params.kind);
+    const now = Date.now();
+
+    // Update existing file by id, or overwrite if a file with exact same name & kind already exists
+    const existing =
+      (params.id ? currentFiles.find((f) => f.id === params.id) : undefined) ??
+      currentFiles.find(
+        (f) => f.kind === params.kind && f.name.toLowerCase() === safeName.toLowerCase(),
+      );
+
+    if (!existing && currentFiles.length >= MAX_DESKTOP_FILES) {
+      return null;
+    }
+
+    const fileId = existing ? existing.id : generateId('file');
+    const record = sanitizeDesktopFile({
+      id: fileId,
+      name: safeName,
+      kind: params.kind,
+      content: params.content,
+      createdBy: existing ? existing.createdBy : author,
+      updatedBy: author,
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now,
+    });
+    if (!record) return null;
+
+    const hasIcon = currentIcons.some((icon) => icon.fileId === fileId);
+    let newIcon: DesktopIconConfig | undefined;
+    if (!hasIcon) {
+      const pos = findFreeDesktopCell(currentIcons);
+      newIcon = {
+        id: `icon-${fileId}`,
+        appId: record.kind === 'text' ? 'notepad' : 'notepad',
+        label: record.name,
+        icon: record.kind === 'image' ? 'file-png' : 'file-txt',
+        scope: 'shared',
+        fileId: record.id,
+        x: pos.x,
+        y: pos.y,
+      };
+    }
+
+    if (syncRef.current) {
+      return syncRef.current.saveDesktopFile(record, newIcon, { syncTextDoc: true });
+    }
+
+    setSharedState((prev) => ({
+      ...prev,
+      desktopFiles: existing
+        ? prev.desktopFiles.map((f) => (f.id === fileId ? record : f))
+        : [...prev.desktopFiles, record],
+      desktopIcons: newIcon
+        ? [...prev.desktopIcons, newIcon]
+        : prev.desktopIcons.map((icon) =>
+            icon.fileId === fileId ? { ...icon, label: record.name } : icon,
+          ),
+    }));
+    return record;
+  }, []);
+
+  const updateDesktopFileRecordContent = useCallback((fileId: string, content: string) => {
+    const author = sanitizeNickname(userProfileRef.current.nickname);
+    if (syncRef.current) {
+      syncRef.current.updateDesktopFileContent(fileId, content, author);
+      return;
+    }
+    setSharedState((prev) => ({
+      ...prev,
+      desktopFiles: prev.desktopFiles.map((f) =>
+        f.id === fileId ? { ...f, content, updatedBy: author, updatedAt: Date.now() } : f,
+      ),
+    }));
+  }, []);
+
+  const renameDesktopFile = useCallback(
+    (fileId: string, newName: string): DesktopFileRecord | null => {
+      const author = sanitizeNickname(userProfileRef.current.nickname);
+      if (syncRef.current) {
+        return syncRef.current.renameDesktopFile(fileId, newName, author);
+      }
+      const existing = sharedStateRef.current.desktopFiles.find((f) => f.id === fileId);
+      if (!existing) return null;
+      const safeName = sanitizeFileName(newName, existing.kind);
+      const updated: DesktopFileRecord = {
+        ...existing,
+        name: safeName,
+        updatedBy: author,
+        updatedAt: Date.now(),
+      };
+      setSharedState((prev) => ({
+        ...prev,
+        desktopFiles: prev.desktopFiles.map((f) => (f.id === fileId ? updated : f)),
+        desktopIcons: prev.desktopIcons.map((icon) =>
+          icon.fileId === fileId ? { ...icon, label: safeName } : icon,
+        ),
+      }));
+      return updated;
+    },
+    [],
+  );
+
+  const deleteDesktopFile = useCallback((fileId: string) => {
+    if (syncRef.current) {
+      syncRef.current.deleteDesktopFile(fileId);
+      return;
+    }
+    setSharedState((prev) => ({
+      ...prev,
+      desktopFiles: prev.desktopFiles.filter((f) => f.id !== fileId),
+      desktopIcons: prev.desktopIcons.filter((icon) => icon.fileId !== fileId),
+    }));
+  }, []);
+
+  const openDesktopFile = useCallback(
+    (fileId: string) => {
+      const file = sharedStateRef.current.desktopFiles.find((f) => f.id === fileId);
+      if (!file) return;
+      if (file.kind === 'text') {
+        openApp('notepad', {
+          fileId: file.id,
+          initialTitle: `${file.name} - Bloco de Notas`,
+        });
+      }
+    },
+    [openApp],
+  );
+
+  const downloadDesktopFile = useCallback((fileId: string) => {
+    const file = sharedStateRef.current.desktopFiles.find((f) => f.id === fileId);
+    if (!file) return;
+
+    const safeFileName = sanitizeFileName(file.name, file.kind);
+
+    if (file.kind === 'text') {
+      const doc = syncRef.current?.doc;
+      const liveText = doc
+        ? doc.getText(getFileTextDocKey(file.id)).toString().slice(0, MAX_TEXT_FILE_CHARS)
+        : '';
+      const textContent = (
+        liveText.length > 0 || file.content.length === 0 ? liveText : file.content
+      ).slice(0, MAX_TEXT_FILE_CHARS);
+      triggerBrowserDownload(safeFileName, textContent, 'text/plain;charset=utf-8');
+      return;
+    }
+
+    // Future v0.3.1 image download support (strictly validated data URL)
+    if (file.kind === 'image') {
+      const safeImage = sanitizeImageUrl(file.content);
+      if (!safeImage || !safeImage.startsWith('data:image/')) return;
+      const link = document.createElement('a');
+      link.href = safeImage;
+      link.download = safeFileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  }, []);
+
   const resetSession = useCallback(() => {
     if (syncRef.current) {
-      syncRef.current.resetRoom(DEFAULT_DESKTOP_ICONS);
+      syncRef.current.resetRoom(buildDefaultDesktopIcons());
     } else {
       setSharedState(createDefaultSharedState());
     }
@@ -712,14 +1035,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       connectionStatus,
       isRoomSynced,
       remoteUsers,
-      scratchpadText,
+      ydoc,
+      awareness,
       localWindows,
       wallpaper: sharedState.wallpaper,
       sharedWindows: sharedState.windows,
       desktopIcons: sharedState.desktopIcons,
+      desktopFiles: sharedState.desktopFiles,
       windows,
       activeWindowId,
       openApp,
+      updateWindowMeta,
       closeWindow,
       focusWindow,
       minimizeWindow,
@@ -737,6 +1063,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       arrangeDesktopIcons,
       moveDesktopIcon,
       moveDesktopIcons,
+      saveDesktopFile,
+      updateDesktopFileRecordContent,
+      renameDesktopFile,
+      deleteDesktopFile,
+      openDesktopFile,
+      downloadDesktopFile,
       resetSession,
     }),
     [
@@ -747,12 +1079,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       connectionStatus,
       isRoomSynced,
       remoteUsers,
-      scratchpadText,
+      ydoc,
+      awareness,
       localWindows,
       sharedState,
       windows,
       activeWindowId,
       openApp,
+      updateWindowMeta,
       closeWindow,
       focusWindow,
       minimizeWindow,
@@ -770,6 +1104,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       arrangeDesktopIcons,
       moveDesktopIcon,
       moveDesktopIcons,
+      saveDesktopFile,
+      updateDesktopFileRecordContent,
+      renameDesktopFile,
+      deleteDesktopFile,
+      openDesktopFile,
+      downloadDesktopFile,
       resetSession,
     ],
   );

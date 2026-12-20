@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CursorConfig, RemotePresence } from '@winboos/shared';
 import {
   CursorGraphic,
@@ -422,17 +423,17 @@ export const CursorLayer: React.FC = () => {
       updateLocalPointer(0, 0, false);
     };
 
-    window.addEventListener('pointerdown', handlePointer, { passive: true });
-    window.addEventListener('pointermove', handlePointer, { passive: true });
-    window.addEventListener('pointerup', handleTouchEnd, { passive: true });
-    window.addEventListener('pointercancel', handleTouchEnd, { passive: true });
+    window.addEventListener('pointerdown', handlePointer, { passive: true, capture: true });
+    window.addEventListener('pointermove', handlePointer, { passive: true, capture: true });
+    window.addEventListener('pointerup', handleTouchEnd, { passive: true, capture: true });
+    window.addEventListener('pointercancel', handleTouchEnd, { passive: true, capture: true });
     document.addEventListener('mouseleave', handleLeave);
     return () => {
       clearTouchHideTimer();
-      window.removeEventListener('pointerdown', handlePointer);
-      window.removeEventListener('pointermove', handlePointer);
-      window.removeEventListener('pointerup', handleTouchEnd);
-      window.removeEventListener('pointercancel', handleTouchEnd);
+      window.removeEventListener('pointerdown', handlePointer, { capture: true });
+      window.removeEventListener('pointermove', handlePointer, { capture: true });
+      window.removeEventListener('pointerup', handleTouchEnd, { capture: true });
+      window.removeEventListener('pointercancel', handleTouchEnd, { capture: true });
       document.removeEventListener('mouseleave', handleLeave);
     };
   }, [applyTransform, clearTrail, updateLocalPointer]);
@@ -446,7 +447,7 @@ export const CursorLayer: React.FC = () => {
 
   const showGlobalCursor = visible && !inPreviewZone;
 
-  return (
+  const layerContent = (
     <div className="cursor-layer-root" aria-hidden="true">
       {hasLoggedIn &&
         remoteUsers.map((remote) => (
@@ -474,4 +475,10 @@ export const CursorLayer: React.FC = () => {
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return layerContent;
+  }
+
+  return createPortal(layerContent, document.body);
 };

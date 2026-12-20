@@ -2,25 +2,32 @@ import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import {
   DEFAULT_WALLPAPER_CONFIG,
+  MAX_DESKTOP_FILES,
   MAX_DESKTOP_ICONS,
   MAX_SHARED_WINDOWS,
   MAX_SHARED_ZINDEX,
   YDOC_KEYS,
   clampNumber,
+  getFileTextDocKey,
+  getNotepadDraftDocKey,
   sanitizeCursorConfig,
+  sanitizeDesktopFile,
+  sanitizeEntityId,
+  sanitizeFileName,
   sanitizeMarqueeBox,
   sanitizeNickname,
   sanitizeSelectedIconIds,
   sanitizeWallpaperConfig,
   type ConnectionStatus,
   type CursorConfig,
+  type DesktopFileRecord,
   type DesktopIconConfig,
   type MarqueeBox,
   type RemotePresence,
   type WallpaperConfig,
   type WindowConfig,
 } from '@winboos/shared';
-import { getAppDefinition, type AppId } from '../apps/registry';
+import { getAppDefinition, normalizeAppId } from '../apps/registry';
 
 interface AwarenessUserState {
   userId: string;
@@ -40,6 +47,7 @@ export interface RoomSyncCallbacks {
   onWallpaperChange: (wallpaper: WallpaperConfig) => void;
   onWindowsChange: (windows: WindowConfig[], isLocalMoveOrigin: boolean) => void;
   onIconsChange: (icons: DesktopIconConfig[], isLocalMoveOrigin: boolean) => void;
+  onFilesChange: (files: DesktopFileRecord[]) => void;
   onRemoteUsersChange: (users: RemotePresence[]) => void;
 }
 
@@ -48,6 +56,7 @@ export const LOCAL_ICON_MOVE_ORIGIN = 'local-icon-move';
 
 const SYNC_THROTTLE_MS = 28;
 const POINTER_THROTTLE_MS = 28;
+const VALID_FILE_ICONS: ReadonlySet<string> = new Set(['file-txt', 'file-png']);
 
 export function resolveWsUrl(): string {
   const envUrl = import.meta.env.VITE_WS_URL;
@@ -74,6 +83,12 @@ function readWallpaperFromMap(map: Y.Map<unknown>): WallpaperConfig {
   });
 }
 
+function sanitizeWindowTitle(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const clean = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+  return clean || fallback;
+}
+
 function readWindowsFromMap(map: Y.Map<WindowConfig>): WindowConfig[] {
   const result: WindowConfig[] = [];
   map.forEach((rawWin) => {
@@ -81,17 +96,23 @@ function readWindowsFromMap(map: Y.Map<WindowConfig>): WindowConfig[] {
     if (typeof rawWin.id !== 'string' || !rawWin.id.trim() || rawWin.id.length > 64) return;
     if (typeof rawWin.appId !== 'string') return;
 
-    const def = getAppDefinition(rawWin.appId as AppId);
-    if (!def || def.scope !== 'shared') return;
+    const normalizedAppId = normalizeAppId(rawWin.appId);
+    if (!normalizedAppId) return;
+    const def = getAppDefinition(normalizedAppId);
+    if (!def || def.scope !== 'shared' || def.actionOnly) return;
+
+    const fileId = sanitizeEntityId(rawWin.fileId) ?? undefined;
+    const title = sanitizeWindowTitle(rawWin.title, def.title);
 
     const minW = def.minWidth;
     const minH = def.minHeight;
     result.push({
       id: rawWin.id,
       appId: def.id,
-      title: def.title,
+      title,
       icon: def.icon,
       scope: 'shared',
+      ...(fileId ? { fileId } : undefined),
       x: Math.round(clampNumber(rawWin.x, -2000, 8000, 120)),
       y: Math.round(clampNumber(rawWin.y, 0, 4000, 48)),
       width: Math.round(clampNumber(rawWin.width, minW, 3840, def.defaultWidth)),
@@ -118,20 +139,33 @@ function readIconsFromMap(
     if (typeof rawIcon.id !== 'string' || !rawIcon.id.trim() || rawIcon.id.length > 64) return;
     if (typeof rawIcon.appId !== 'string') return;
 
-    const def = getAppDefinition(rawIcon.appId as AppId);
+    const normalizedAppId = normalizeAppId(rawIcon.appId);
+    if (!normalizedAppId) return;
+    const def = getAppDefinition(normalizedAppId);
     if (!def) return;
 
+    const fileId = sanitizeEntityId(rawIcon.fileId) ?? undefined;
+
+    const maxLabelLen = fileId ? 48 : 40;
     const safeLabel =
       typeof rawIcon.label === 'string'
-        ? rawIcon.label.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40)
+        ? rawIcon.label.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maxLabelLen)
         : '';
+
+    const resolvedIcon =
+      fileId && typeof rawIcon.icon === 'string' && VALID_FILE_ICONS.has(rawIcon.icon)
+        ? rawIcon.icon
+        : fileId
+          ? 'file-txt'
+          : def.icon;
 
     result.push({
       id: rawIcon.id,
       appId: def.id,
       label: safeLabel || def.title,
-      icon: def.icon,
+      icon: resolvedIcon,
       scope: def.scope,
+      ...(fileId ? { fileId } : undefined),
       x: Math.round(clampNumber(rawIcon.x, 0, 4000, 14)),
       y: Math.round(clampNumber(rawIcon.y, 0, 4000, 14)),
     });
@@ -150,6 +184,21 @@ function readIconsFromMap(
   return result.slice(0, MAX_DESKTOP_ICONS);
 }
 
+function readFilesFromMap(map: Y.Map<DesktopFileRecord>): DesktopFileRecord[] {
+  const result: DesktopFileRecord[] = [];
+  map.forEach((rawFile) => {
+    const clean = sanitizeDesktopFile(rawFile);
+    if (clean) {
+      result.push(clean);
+    }
+  });
+  result.sort((a, b) => {
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    return a.id.localeCompare(b.id);
+  });
+  return result.slice(0, MAX_DESKTOP_FILES);
+}
+
 export class RoomSyncSession {
   public readonly roomCode: string;
   public readonly doc: Y.Doc;
@@ -157,7 +206,7 @@ export class RoomSyncSession {
   public readonly wallpaperMap: Y.Map<unknown>;
   public readonly windowsMap: Y.Map<WindowConfig>;
   public readonly iconsMap: Y.Map<DesktopIconConfig>;
-  public readonly scratchpadText: Y.Text;
+  public readonly filesMap: Y.Map<DesktopFileRecord>;
 
   private readonly callbacks: RoomSyncCallbacks;
   private readonly defaultIconOrder: readonly string[];
@@ -202,7 +251,7 @@ export class RoomSyncSession {
     this.wallpaperMap = this.doc.getMap(YDOC_KEYS.WALLPAPER);
     this.windowsMap = this.doc.getMap<WindowConfig>(YDOC_KEYS.WINDOWS);
     this.iconsMap = this.doc.getMap<DesktopIconConfig>(YDOC_KEYS.ICONS);
-    this.scratchpadText = this.doc.getText(YDOC_KEYS.SCRATCHPAD);
+    this.filesMap = this.doc.getMap<DesktopFileRecord>(YDOC_KEYS.FILES);
 
     const wsUrl = resolveWsUrl();
     this.provider = new WebsocketProvider(wsUrl, roomCode, this.doc, {
@@ -215,6 +264,7 @@ export class RoomSyncSession {
     this.wallpaperMap.observe(this.handleWallpaperObserve);
     this.windowsMap.observe(this.handleWindowsObserve);
     this.iconsMap.observe(this.handleIconsObserve);
+    this.filesMap.observe(this.handleFilesObserve);
     this.provider.awareness.on('change', this.handleAwarenessChange);
     this.provider.on('status', this.handleProviderStatus);
     this.provider.on('sync', this.handleProviderSync);
@@ -246,6 +296,11 @@ export class RoomSyncSession {
     );
   };
 
+  private handleFilesObserve = (): void => {
+    if (this.destroyed) return;
+    this.callbacks.onFilesChange(readFilesFromMap(this.filesMap));
+  };
+
   private handleAwarenessChange = (): void => {
     if (this.destroyed) return;
     this.callbacks.onRemoteUsersChange(this.getRemotePresences());
@@ -275,7 +330,6 @@ export class RoomSyncSession {
       return;
     }
 
-    // status === 'disconnected'
     if (this.hasEverConnected && this.provider.wsUnsuccessfulReconnects < 2) {
       this.callbacks.onStatusChange('reconnecting');
     } else {
@@ -289,6 +343,7 @@ export class RoomSyncSession {
     if (isSynced) {
       this.callbacks.onWallpaperChange(readWallpaperFromMap(this.wallpaperMap));
       this.callbacks.onWindowsChange(readWindowsFromMap(this.windowsMap), false);
+      this.callbacks.onFilesChange(readFilesFromMap(this.filesMap));
       if (this.iconsMap.size > 0) {
         this.callbacks.onIconsChange(
           readIconsFromMap(this.iconsMap, this.defaultIconOrder),
@@ -359,7 +414,10 @@ export class RoomSyncSession {
         visible: Boolean(state.visible),
         marquee: sanitizeMarqueeBox(state.marquee),
         selectedIconIds: sanitizeSelectedIconIds(state.selectedIconIds),
-        updatedAt: typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) ? state.updatedAt : Date.now(),
+        updatedAt:
+          typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt)
+            ? state.updatedAt
+            : Date.now(),
       });
     });
 
@@ -418,7 +476,6 @@ export class RoomSyncSession {
     const nextSelected = sanitizeSelectedIconIds(selectedIconIds);
     this.selectionState = { marquee: nextMarquee, selectedIconIds: nextSelected };
 
-    // Flush immediately when releasing marquee or making discrete icon selections
     if (!nextMarquee) {
       if (this.selectionTimer !== null) {
         window.clearTimeout(this.selectionTimer);
@@ -454,7 +511,9 @@ export class RoomSyncSession {
 
     this.doc.transact(() => {
       for (const icon of missing) {
-        this.iconsMap.set(icon.id, { ...icon });
+        if (!this.iconsMap.has(icon.id)) {
+          this.iconsMap.set(icon.id, { ...icon });
+        }
       }
     });
   }
@@ -524,7 +583,15 @@ export class RoomSyncSession {
     if (this.destroyed) return;
     this.pendingWindowWrites.delete(windowId);
     this.doc.transact(() => {
+      const existing = this.windowsMap.get(windowId);
       this.windowsMap.delete(windowId);
+      // Release ephemeral Y.Text draft when closing an unsaved Notepad window
+      if (existing && existing.appId === 'notepad' && !existing.fileId) {
+        const draftText = this.doc.getText(getNotepadDraftDocKey(windowId));
+        if (draftText.length > 0) {
+          draftText.delete(0, draftText.length);
+        }
+      }
     });
   }
 
@@ -573,6 +640,148 @@ export class RoomSyncSession {
     }
   }
 
+  public saveDesktopFile(
+    rawFile: DesktopFileRecord,
+    newIcon?: DesktopIconConfig,
+    options?: { syncTextDoc?: boolean },
+  ): DesktopFileRecord | null {
+    if (this.destroyed) return null;
+    const clean = sanitizeDesktopFile(rawFile);
+    if (!clean) return null;
+    if (!this.filesMap.has(clean.id) && this.filesMap.size >= MAX_DESKTOP_FILES) {
+      return null;
+    }
+
+    this.doc.transact(() => {
+      this.filesMap.set(clean.id, clean);
+
+      if (clean.kind === 'text' && options?.syncTextDoc !== false) {
+        const yText = this.doc.getText(getFileTextDocKey(clean.id));
+        if (yText.toString() !== clean.content) {
+          if (yText.length > 0) {
+            yText.delete(0, yText.length);
+          }
+          if (clean.content.length > 0) {
+            yText.insert(0, clean.content);
+          }
+        }
+      }
+
+      if (newIcon) {
+        this.iconsMap.set(newIcon.id, { ...newIcon, label: clean.name, fileId: clean.id });
+      } else {
+        this.iconsMap.forEach((icon, iconId) => {
+          if (icon && icon.fileId === clean.id && icon.label !== clean.name) {
+            this.iconsMap.set(iconId, { ...icon, label: clean.name });
+          }
+        });
+      }
+
+      // Keep any open window displaying this file updated with its latest name
+      this.windowsMap.forEach((win, winId) => {
+        if (win && win.fileId === clean.id) {
+          const normalized = normalizeAppId(win.appId);
+          const def = normalized ? getAppDefinition(normalized) : undefined;
+          const nextTitle = def ? `${clean.name} - ${def.title}` : clean.name;
+          if (win.title !== nextTitle) {
+            this.windowsMap.set(winId, { ...win, title: nextTitle });
+          }
+        }
+      });
+    });
+
+    return clean;
+  }
+
+  public updateDesktopFileContent(fileId: string, content: string, updatedBy: string): void {
+    if (this.destroyed) return;
+    const existing = this.filesMap.get(fileId);
+    if (!existing) return;
+
+    const clean = sanitizeDesktopFile({
+      ...existing,
+      content,
+      updatedBy,
+      updatedAt: Date.now(),
+    });
+    if (!clean) return;
+
+    this.doc.transact(() => {
+      this.filesMap.set(fileId, clean);
+    });
+  }
+
+  public renameDesktopFile(
+    fileId: string,
+    rawNewName: string,
+    updatedBy: string,
+  ): DesktopFileRecord | null {
+    if (this.destroyed) return null;
+    const existing = this.filesMap.get(fileId);
+    if (!existing) return null;
+
+    const nextName = sanitizeFileName(rawNewName, existing.kind);
+    const updated = sanitizeDesktopFile({
+      ...existing,
+      name: nextName,
+      updatedBy,
+      updatedAt: Date.now(),
+    });
+    if (!updated) return null;
+
+    this.doc.transact(() => {
+      this.filesMap.set(fileId, updated);
+
+      this.iconsMap.forEach((icon, iconId) => {
+        if (icon && icon.fileId === fileId) {
+          this.iconsMap.set(iconId, { ...icon, label: nextName });
+        }
+      });
+
+      this.windowsMap.forEach((win, winId) => {
+        if (win && win.fileId === fileId) {
+          const normalized = normalizeAppId(win.appId);
+          const def = normalized ? getAppDefinition(normalized) : undefined;
+          const nextTitle = def ? `${nextName} - ${def.title}` : nextName;
+          this.windowsMap.set(winId, { ...win, title: nextTitle });
+        }
+      });
+    });
+
+    return updated;
+  }
+
+  public deleteDesktopFile(fileId: string): void {
+    if (this.destroyed) return;
+    this.doc.transact(() => {
+      this.filesMap.delete(fileId);
+
+      const iconsToRemove: string[] = [];
+      this.iconsMap.forEach((icon, iconId) => {
+        if (icon && icon.fileId === fileId) {
+          iconsToRemove.push(iconId);
+        }
+      });
+      for (const iconId of iconsToRemove) {
+        this.iconsMap.delete(iconId);
+      }
+
+      // Reset any open shared window that was displaying this deleted file
+      this.windowsMap.forEach((win, winId) => {
+        if (win && win.fileId === fileId) {
+          const normalized = normalizeAppId(win.appId);
+          const def = normalized ? getAppDefinition(normalized) : undefined;
+          const nextWin: WindowConfig = {
+            ...win,
+            title: def?.id === 'notepad' ? 'Sem título - Bloco de Notas' : (def?.title ?? 'Bloco de Notas'),
+          };
+          delete nextWin.fileId;
+          this.windowsMap.set(winId, nextWin);
+        }
+      });
+    });
+  }
+
   public resetRoom(defaultIcons: readonly DesktopIconConfig[]): void {
     if (this.destroyed) return;
     this.pendingWindowWrites.clear();
@@ -596,6 +805,19 @@ export class RoomSyncSession {
       }
       for (const icon of defaultIcons) {
         this.iconsMap.set(icon.id, { ...icon });
+      }
+      for (const key of Array.from(this.filesMap.keys())) {
+        this.filesMap.delete(key);
+      }
+
+      const postitsMap = this.doc.getMap(YDOC_KEYS.POSTITS);
+      for (const key of Array.from(postitsMap.keys())) {
+        postitsMap.delete(key);
+      }
+
+      const scratchpad = this.doc.getText(YDOC_KEYS.SCRATCHPAD);
+      if (scratchpad.length > 0) {
+        scratchpad.delete(0, scratchpad.length);
       }
     });
   }
@@ -628,6 +850,7 @@ export class RoomSyncSession {
     this.wallpaperMap.unobserve(this.handleWallpaperObserve);
     this.windowsMap.unobserve(this.handleWindowsObserve);
     this.iconsMap.unobserve(this.handleIconsObserve);
+    this.filesMap.unobserve(this.handleFilesObserve);
     this.provider.awareness.off('change', this.handleAwarenessChange);
     this.provider.off('status', this.handleProviderStatus);
     this.provider.off('sync', this.handleProviderSync);

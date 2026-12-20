@@ -1,14 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { DesktopIconConfig, MarqueeBox, RemotePresence } from '@winboos/shared';
+import {
+  MAX_FILE_NAME_LENGTH,
+  sanitizeFileName,
+  type DesktopIconConfig,
+  type MarqueeBox,
+  type RemotePresence,
+} from '@winboos/shared';
 import type { AppId } from '../apps/registry';
+import { PostItLayer } from '../apps/notepad/PostItLayer';
+import { createPostIt } from '../apps/notepad/usePostItsSync';
 import { WinIcon } from '../assets/icons';
 import { useOS } from './store';
 import { getWallpaperStyle } from './wallpapers';
 import { WindowManager } from './WindowManager';
 
-interface ContextMenuState {
-  x: number;
-  y: number;
+type ContextMenuState =
+  | { kind: 'desktop'; x: number; y: number; desktopX: number; desktopY: number }
+  | { kind: 'file'; x: number; y: number; fileId: string; iconId: string };
+
+interface RenameDialogState {
+  fileId: string;
+  value: string;
+  error: string | null;
 }
 
 interface DesktopProps {
@@ -34,7 +47,6 @@ function rectsIntersect(
 
 function getRemoteAccentColor(hex: string): string {
   const lower = hex.toLowerCase();
-  // Pure white/black cursor colors are hard to distinguish as translucent fills, so fall back to retro cyan/navy
   if (lower === '#ffffff' || lower === '#000000') {
     return '#1084d0';
   }
@@ -55,10 +67,17 @@ function hexToRgba(hex: string, alpha: number): string {
 
 export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const {
+    ydoc,
+    userProfile,
     wallpaper,
     desktopIcons,
+    desktopFiles,
     remoteUsers,
     openApp,
+    openDesktopFile,
+    renameDesktopFile,
+    downloadDesktopFile,
+    deleteDesktopFile,
     arrangeDesktopIcons,
     moveDesktopIcons,
     updateLocalSelection,
@@ -67,6 +86,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const [selectedIconIds, setSelectedIconIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const desktopRef = useRef<HTMLElement | null>(null);
@@ -84,6 +104,15 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       updateLocalSelection(null, []);
     };
   }, [updateLocalSelection]);
+
+  // Drop deleted icons from local selection
+  useEffect(() => {
+    const validIds = new Set(desktopIcons.map((icon) => icon.id));
+    setSelectedIconIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [desktopIcons]);
 
   const remoteSelectionsByIcon = useMemo(() => {
     const map = new Map<string, RemotePresence[]>();
@@ -119,13 +148,51 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     };
   }, []);
 
-  const openContextMenuAt = (clientX: number, clientY: number) => {
-    const menuW = 176;
-    const menuH = 182;
+  const openDesktopContextMenuAt = (clientX: number, clientY: number) => {
+    const menuW = 186;
+    const menuH = 240;
     const taskbarH = window.innerWidth <= 640 ? 36 : 30;
     const x = Math.min(clientX, window.innerWidth - menuW - 6);
     const y = Math.min(clientY, window.innerHeight - taskbarH - menuH - 6);
-    setContextMenu({ x: Math.max(4, x), y: Math.max(4, y) });
+    const rect = desktopRef.current?.getBoundingClientRect();
+    const desktopX = Math.max(8, Math.round(clientX - (rect?.left ?? 0)));
+    const desktopY = Math.max(8, Math.round(clientY - (rect?.top ?? 0)));
+    setContextMenu({
+      kind: 'desktop',
+      x: Math.max(4, x),
+      y: Math.max(4, y),
+      desktopX,
+      desktopY,
+    });
+  };
+
+  const openFileContextMenuAt = (
+    clientX: number,
+    clientY: number,
+    fileId: string,
+    iconId: string,
+  ) => {
+    const menuW = 176;
+    const menuH = 136;
+    const taskbarH = window.innerWidth <= 640 ? 36 : 30;
+    const x = Math.min(clientX, window.innerWidth - menuW - 6);
+    const y = Math.min(clientY, window.innerHeight - taskbarH - menuH - 6);
+    setSelectedIconIds([iconId]);
+    setContextMenu({
+      kind: 'file',
+      x: Math.max(4, x),
+      y: Math.max(4, y),
+      fileId,
+      iconId,
+    });
+  };
+
+  const launchIcon = (icon: DesktopIconConfig) => {
+    if (icon.fileId) {
+      openDesktopFile(icon.fileId);
+      return;
+    }
+    openApp(icon.appId as AppId);
   };
 
   const handleDesktopPointerDown = (e: React.PointerEvent<HTMLElement>) => {
@@ -163,7 +230,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
         longPressTimer = null;
         if (!draggingMarquee) {
           longPressTriggered = true;
-          openContextMenuAt(startClientX, startClientY);
+          openDesktopContextMenuAt(startClientX, startClientY);
         }
       }, TOUCH_LONG_PRESS_MS);
     }
@@ -229,12 +296,13 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('.w98-window')) {
+    const target = e.target as HTMLElement;
+    if (target.closest('.w98-window') || target.closest('.postit-note')) {
       return;
     }
     e.preventDefault();
     onDesktopInteract();
-    openContextMenuAt(e.clientX, e.clientY);
+    openDesktopContextMenuAt(e.clientX, e.clientY);
   };
 
   const triggerRefresh = () => {
@@ -280,13 +348,34 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     }
 
     let moved = false;
+    let longPressTriggered = false;
+    let longPressTimer: number | null = null;
+
+    if (isTouch && icon.fileId) {
+      const targetFileId = icon.fileId;
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = null;
+        if (!moved) {
+          longPressTriggered = true;
+          openFileContextMenuAt(startX, startY, targetFileId, icon.id);
+        }
+      }, TOUCH_LONG_PRESS_MS);
+    }
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
 
     const handleMove = (moveEvent: PointerEvent) => {
-      if (moveEvent.pointerId !== pointerId) return;
+      if (moveEvent.pointerId !== pointerId || longPressTriggered) return;
       const dx = moveEvent.clientX - startX;
       const dy = moveEvent.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < dragThreshold) return;
       moved = true;
+      clearLongPress();
 
       const containerRect = desktopRef.current?.getBoundingClientRect();
       const maxX = Math.max(8, (containerRect?.width ?? window.innerWidth) - 78);
@@ -305,11 +394,12 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
 
     const handleEnd = (endEvent: PointerEvent) => {
       if (endEvent.pointerId !== pointerId) return;
+      clearLongPress();
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleEnd);
       window.removeEventListener('pointercancel', handleEnd);
 
-      if (moved || endEvent.type === 'pointercancel') {
+      if (moved || longPressTriggered || endEvent.type === 'pointercancel') {
         lastTouchTapRef.current = null;
         return;
       }
@@ -324,7 +414,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
 
         if (wasSelectedBefore || isQuickSecondTap) {
           lastTouchTapRef.current = null;
-          openApp(icon.appId as AppId);
+          launchIcon(icon);
         } else {
           lastTouchTapRef.current = { iconId: icon.id, time: now };
         }
@@ -339,6 +429,47 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleEnd);
     window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleOpenRenameDialog = (fileId: string) => {
+    const file = desktopFiles.find((f) => f.id === fileId);
+    setContextMenu(null);
+    if (!file) return;
+    setRenameDialog({ fileId: file.id, value: file.name, error: null });
+  };
+
+  const handleSubmitRename = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renameDialog) return;
+    if (!renameDialog.value.trim()) {
+      setRenameDialog((prev) => (prev ? { ...prev, error: 'Digite um nome válido.' } : null));
+      return;
+    }
+    const targetFile = desktopFiles.find((f) => f.id === renameDialog.fileId);
+    if (!targetFile) {
+      setRenameDialog(null);
+      return;
+    }
+    const safeName = sanitizeFileName(renameDialog.value, targetFile.kind);
+    const conflict = desktopFiles.find(
+      (f) =>
+        f.id !== targetFile.id &&
+        f.kind === targetFile.kind &&
+        f.name.toLowerCase() === safeName.toLowerCase(),
+    );
+    if (conflict) {
+      setRenameDialog((prev) =>
+        prev
+          ? {
+              ...prev,
+              error: `Já existe um arquivo chamado ${conflict.name}. Escolha outro nome.`,
+            }
+          : null,
+      );
+      return;
+    }
+    renameDesktopFile(renameDialog.fileId, safeName);
+    setRenameDialog(null);
   };
 
   return (
@@ -382,6 +513,8 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
                   }
                 : undefined),
             }}
+            data-icon-id={icon.id}
+            data-file-id={icon.fileId}
             data-remote-selected={isRemoteSelected ? 'true' : undefined}
             title={
               isRemoteSelected
@@ -389,13 +522,20 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
                 : icon.label
             }
             onPointerDown={handleIconPointerDown(icon)}
+            onContextMenu={(e) => {
+              if (!icon.fileId) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onDesktopInteract();
+              openFileContextMenuAt(e.clientX, e.clientY, icon.fileId, icon.id);
+            }}
             onDoubleClick={(e) => {
               e.stopPropagation();
-              openApp(icon.appId as AppId);
+              launchIcon(icon);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                openApp(icon.appId as AppId);
+                launchIcon(icon);
               }
             }}
           >
@@ -448,9 +588,11 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
         />
       )}
 
+      <PostItLayer desktopRef={desktopRef} onInteract={onDesktopInteract} />
+
       <WindowManager />
 
-      {contextMenu && (
+      {contextMenu && contextMenu.kind === 'desktop' && (
         <div
           className="w98-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
@@ -458,6 +600,44 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              createPostIt(ydoc, {
+                author: userProfile.nickname,
+                x: contextMenu.desktopX,
+                y: contextMenu.desktopY,
+              });
+              setContextMenu(null);
+            }}
+          >
+            <span>Novo Post-it</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('notepad');
+              setContextMenu(null);
+            }}
+          >
+            <span>Novo Bloco de Notas</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('room-board');
+              setContextMenu(null);
+            }}
+          >
+            <span>Mural da Sala</span>
+          </button>
+          <div className="w98-context-sep" />
           <button
             type="button"
             className="w98-context-item"
@@ -523,6 +703,148 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
           >
             <span>Propriedades...</span>
           </button>
+        </div>
+      )}
+
+      {contextMenu && contextMenu.kind === 'file' && (
+        <div
+          className="w98-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label="Menu do arquivo"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            style={{ fontWeight: 'bold' }}
+            onClick={() => {
+              openDesktopFile(contextMenu.fileId);
+              setContextMenu(null);
+            }}
+          >
+            <span>Abrir</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => handleOpenRenameDialog(contextMenu.fileId)}
+          >
+            <span>Renomear...</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              downloadDesktopFile(contextMenu.fileId);
+              setContextMenu(null);
+            }}
+          >
+            <span>Baixar no PC</span>
+          </button>
+          <div className="w98-context-sep" />
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              deleteDesktopFile(contextMenu.fileId);
+              setContextMenu(null);
+            }}
+          >
+            <span>Excluir</span>
+          </button>
+        </div>
+      )}
+
+      {renameDialog && (
+        <div
+          className="winboos-modal-backdrop"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setRenameDialog(null)}
+        >
+          <form
+            className="w98-window is-active"
+            style={{ position: 'relative', width: '100%', maxWidth: 340 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Renomear Arquivo"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSubmitRename}
+          >
+            <div className="w98-titlebar">
+              <div className="w98-titlebar-left">
+                <WinIcon name="file-txt" size={14} />
+                <span className="w98-titlebar-title">Renomear Arquivo</span>
+              </div>
+              <div className="w98-titlebar-controls">
+                <button
+                  type="button"
+                  className="w98-win-btn"
+                  aria-label="Fechar"
+                  onClick={() => setRenameDialog(null)}
+                >
+                  <WinIcon name="close" size={10} />
+                </button>
+              </div>
+            </div>
+
+            <div className="w98-window-body">
+              <div className="w98-col" style={{ gap: 8 }}>
+                <label className="w98-col" style={{ gap: 4 }}>
+                  <span>Novo nome do arquivo:</span>
+                  <input
+                    type="text"
+                    className="w98-input"
+                    value={renameDialog.value}
+                    maxLength={MAX_FILE_NAME_LENGTH}
+                    onChange={(e) =>
+                      setRenameDialog((prev) =>
+                        prev ? { ...prev, value: e.target.value, error: null } : null,
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setRenameDialog(null);
+                      }
+                    }}
+                    autoFocus
+                  />
+                </label>
+
+                {renameDialog.error && (
+                  <div
+                    style={{
+                      padding: '4px 6px',
+                      background: '#ffe0e0',
+                      border: '1px solid #990000',
+                      color: '#660000',
+                      fontSize: 10,
+                    }}
+                  >
+                    {renameDialog.error}
+                  </div>
+                )}
+
+                <div className="w98-dialog-footer" style={{ marginTop: 2 }}>
+                  <button type="submit" className="w98-btn is-default">
+                    Renomear
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-btn"
+                    onClick={() => setRenameDialog(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </main>

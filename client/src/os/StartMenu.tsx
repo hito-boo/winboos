@@ -45,6 +45,28 @@ export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
           type="button"
           className="w98-start-item"
           role="menuitem"
+          onClick={() => launch('notepad')}
+        >
+          <WinIcon name="notepad" size={20} />
+          <span>Bloco de Notas</span>
+        </button>
+
+        <button
+          type="button"
+          className="w98-start-item"
+          role="menuitem"
+          onClick={() => launch('postit')}
+        >
+          <WinIcon name="postit" size={20} />
+          <span>Post-it (Novo)</span>
+        </button>
+
+        <div className="w98-start-sep" />
+
+        <button
+          type="button"
+          className="w98-start-item"
+          role="menuitem"
           onClick={() => launch('about')}
         >
           <WinIcon name="computer" size={20} />
