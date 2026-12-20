@@ -1,4 +1,4 @@
-# Winboos 98 (`v0.3.0`)
+# Winboos 98 (`v0.3.1`)
 
 ![React](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -10,11 +10,11 @@
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.3.0`** (Base Modular, Arquivos no Desktop, Bloco de Notas & Post-its).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.3.1`** (Paint Retrô Colaborativo, Visualizador `.png`/`.gif` & Importação de Arquivos).
 
 ---
 
-## O que já existe até a `v0.3.0`
+## O que já existe até a `v0.3.1`
 
 - **Motor Colaborativo em Tempo Real & Segurança (WebSockets + Yjs):**
   - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma, grace period de 5 minutos, validação de `Origin` (anti-CSWSH), limites de payload/documento/conexões/rate limit e cabeçalhos HTTP defensivos.
@@ -23,8 +23,13 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - **Mural da Sala (`scope: 'shared'`, `singleton: true`):**
   - Quadro coletivo único da sala sincronizado ao vivo via `Y.Text` (`YDOC_KEYS.SCRATCHPAD`) para recados rápidos e rascunhos compartilhados por todos.
 - **Sistema de Arquivos Virtual do Desktop (`YDOC_KEYS.FILES`):**
-  - Salve arquivos `.txt` diretamente na Área de Trabalho compartilhada da sala (com posicionamento automático em células livres, limites seguros e sanitização contra nomes reservados/path traversal/bidi spoofing).
-  - Menu de contexto específico para arquivos (clique direito no PC ou long-press no celular): *Abrir*, *Renomear...*, *Baixar no PC* (download real `.txt`) e *Excluir* (sincronizado para toda a sala), mantendo ícones padrão do sistema protegidos.
+  - Salve e importe arquivos `.txt`, `.png` e `.gif` diretamente na Área de Trabalho compartilhada da sala (via menu de contexto do Desktop, Bloco de Notas ou Paint), com posicionamento automático em células livres, alerta/confirmação de sobrescrita, validação real por *magic bytes*, compressão adaptativa de PNG via `<canvas>` e preservação de frames em GIF animado.
+  - Menu de contexto específico para arquivos (clique direito no PC ou long-press no celular): *Abrir*, *Renomear...* (com bloqueio de duplicatas), *Baixar no PC* e *Excluir* (sincronizado para toda a sala), mantendo ícones padrão do sistema protegidos.
+- **Paint Retrô Colaborativo (`scope: 'shared'`):**
+  - Estilo MS Paint 98 com pincel, borracha, linha, retângulo, elipse (contorno ou preenchido), **Balde de Tinta (flood fill por região de cor)** + preencher fundo, espessura ajustável, paleta de 28 cores + `WinColorPicker` livre, desfazer (`Ctrl+Z`), limpar tela, prévia do traço ao vivo via `Awareness` e commit em `Y.Array`.
+  - Suporta salvar desenhos `.png` na Área de Trabalho (com confirmação de sobrescrita), importar imagens estáticas (`.png` ou `.gif` de 1 quadro), baixar `.png` no PC ou aplicar direto como papel de parede da sala.
+- **Visualizador de Imagens Retrô (`scope: 'shared'`, multi-janela):**
+  - Abre arquivos `.png` e `.gif` (preservando animação) diretamente do Desktop com controles de **Zoom (`-`, `+`, `Ajustar`, `100%`, até `400%` e `Ctrl + Scroll`)**, dimensões da imagem e ações rápidas: *Baixar no PC*, *Papel de Parede* (inclusive GIF animado), *Abrir no Paint* (habilitado para imagens não animadas) e *Excluir*.
 - **Bloco de Notas Colaborativo (`scope: 'shared'`, multi-janela):**
   - Suporta múltiplas janelas abertas simultaneamente sem misturar documentos: cada nova janela sem título tem seu próprio rascunho independente e cada arquivo `.txt` abre em sua própria janela sincronizada via `Y.Text` com preservação de cursor, barra de menu (*Arquivo*, *Editar*, *Exibir*), quebra de linha automática, 3 tamanhos de fonte, download `.txt`, barra de status e atalho para fixar texto como Post-it.
 - **Post-its Colaborativos no Desktop (`Post-it` app):**
@@ -39,7 +44,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - **Barra de Tarefas & Menu Iniciar:**
   - Botão **Iniciar** com menu clássico (faixa vertical azul **"Winboos 98"**), lista de janelas abertas (minimizar/restaurar) e bandeja com atalho de cursor, usuário/sala e relógio ao vivo.
 - **Gerenciador de Janelas (`WindowManager`):**
-  - Arraste pela barra de título, redimensionamento por todas as bordas e cantos (com cursor de redimensionamento dedicado), minimizar, maximizar/restaurar, fechar, foco (`z-index`), barra ativa azul vs. inativa cinza e separação arquitetural de escopo (`shared` vs. `local`).
+  - Arraste pela barra de título, redimensionamento por todas as bordas e cantos (com cursor de redimensionamento dedicado), minimizar, maximizar/restaurar, fechar, foco (`z-index`), barra ativa azul vs. inativa cinza, proteção anti-spam de abertura rápida (até 6 novas janelas compartilhadas a cada 8s + teto de 20 na sala), menu de contexto na Barra de Tarefas (*Fechar todas de um app*, *Minimizar/Restaurar todas*, *Fechar todas as janelas*) e separação arquitetural de escopo (`shared` vs. `local`).
 - **Propriedades de Vídeo:**
   - Pré-visualização ao vivo em mini-monitor CRT, paleta clássica Win98 + cor livre, presets leves em SVG/CSS (*Nuvens*, *Ladrilho Geométrico*, *Grade Retrô*, *Noite Estrelada*), upload ou URL de imagem e modos (*Centralizar*, *Lado a lado*, *Estender*, *Ajustar*).
 - **Propriedades de Cursor:**
@@ -58,7 +63,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - [x] **`v0.2.3` - Adaptação Mobile & Touch:** Layout `100dvh` com `safe-area-inset-bottom` garantindo a Barra de Tarefas visível no celular, janelas e diálogos responsivos (`<= 640px`), gestos unificados via Pointer Events (arraste, redimensionamento, seleção múltipla, toque duplo/selecionado e menu de contexto por long-press).
 - [x] **`v0.2.3.1` - Seleção Múltipla & Marquee Compartilhados:** Visualização em tempo real do quadrado de seleção (*marquee*) e dos ícones selecionados pelos demais participantes da sala via `Awareness`, com etiqueta retrô do autor.
 - [x] **`v0.3.0` - Base Modular, Arquivos no Desktop, Bloco de Notas & Post-its:** Contratos divididos por domínio (`os.ts`, `apps.ts`, `sanitizers.ts`), store desacoplado, sistema de arquivos virtual `.txt` no Desktop, Bloco de Notas Win98 colaborativo e Post-its coloridos sobre a Área de Trabalho.
-- [ ] **`v0.3.1` - Paint Retrô Colaborativo & Salvar `.png` no Desktop:** Mini-app de desenho compartilhado em tempo real estilo MS Paint 98 com salvamento de imagens `.png` direto no Desktop da sala.
+- [x] **`v0.3.1` - Paint Retrô Colaborativo, Visualizador `.png`/`.gif` & Importação de Arquivos:** Mini-app de desenho compartilhado estilo MS Paint 98 (`Awareness` + `Y.Array`), salvamento `.png` no Desktop, Visualizador de Imagens `.png`/`.gif` e importação segura de `.txt`/`.png`/`.gif` no Desktop, Bloco de Notas e Paint.
 - [ ] **`v0.3.2` - Chat Retrô Colaborativo (MSN / mIRC):** Chat da sala em tempo real com lista de participantes, emoticons retrô, `/me`, indicador "digitando..." e *Chamar Atenção* (tremida MSN).
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 
