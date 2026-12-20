@@ -55,7 +55,7 @@ export const LOCAL_WINDOW_MOVE_ORIGIN = 'local-window-move';
 export const LOCAL_ICON_MOVE_ORIGIN = 'local-icon-move';
 
 const SYNC_THROTTLE_MS = 28;
-const POINTER_THROTTLE_MS = 28;
+const POINTER_THROTTLE_MS = 36;
 const VALID_FILE_ICONS: ReadonlySet<string> = new Set(['file-txt', 'file-png', 'file-gif']);
 
 export function resolveWsUrl(): string {
@@ -729,6 +729,7 @@ export class RoomSyncSession {
       updatedAt: Date.now(),
     });
     if (!clean) return;
+    if (existing.content === clean.content) return;
 
     this.doc.transact(() => {
       this.filesMap.set(fileId, clean);

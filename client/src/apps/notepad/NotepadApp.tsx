@@ -487,6 +487,7 @@ export const NotepadApp: React.FC<AppComponentProps> = ({ windowId, fileId }) =>
           style={{ fontSize }}
           value={content}
           onChange={(e) => setTextValue(e.target.value)}
+          onBlur={flushMirror}
           onKeyDown={handleTextareaKeyDown}
           maxLength={maxChars}
           spellCheck={false}

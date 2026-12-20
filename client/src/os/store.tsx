@@ -331,7 +331,49 @@ interface OSContextValue {
   resetSession: () => void;
 }
 
+function areLowFreqRemoteUsersEqual(
+  prev: readonly RemotePresence[],
+  next: readonly RemotePresence[],
+): boolean {
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i];
+    const b = next[i];
+    if (
+      a.clientId !== b.clientId ||
+      a.userId !== b.userId ||
+      a.nickname !== b.nickname ||
+      a.cursor.preset !== b.cursor.preset ||
+      a.cursor.fillColor !== b.cursor.fillColor ||
+      a.cursor.strokeColor !== b.cursor.strokeColor ||
+      a.cursor.size !== b.cursor.size ||
+      a.cursor.trail !== b.cursor.trail ||
+      a.cursor.trailIntensity !== b.cursor.trailIntensity ||
+      a.cursor.customImageUrl !== b.cursor.customImageUrl
+    ) {
+      return false;
+    }
+    if ((a.marquee === null) !== (b.marquee === null)) return false;
+    if (
+      a.marquee &&
+      b.marquee &&
+      (a.marquee.left !== b.marquee.left ||
+        a.marquee.top !== b.marquee.top ||
+        a.marquee.width !== b.marquee.width ||
+        a.marquee.height !== b.marquee.height)
+    ) {
+      return false;
+    }
+    if (a.selectedIconIds.length !== b.selectedIconIds.length) return false;
+    for (let j = 0; j < a.selectedIconIds.length; j += 1) {
+      if (a.selectedIconIds[j] !== b.selectedIconIds[j]) return false;
+    }
+  }
+  return true;
+}
+
 const OSContext = createContext<OSContextValue | null>(null);
+const RemoteCursorsContext = createContext<RemotePresence[]>([]);
 
 export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialLocal = useMemo(() => loadInitialLocalState(), []);
@@ -344,6 +386,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('offline');
   const [isRoomSynced, setIsRoomSynced] = useState<boolean>(false);
   const [remoteUsers, setRemoteUsers] = useState<RemotePresence[]>([]);
+  const [remoteCursors, setRemoteCursors] = useState<RemotePresence[]>([]);
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [awareness, setAwareness] = useState<WebsocketProvider['awareness'] | null>(null);
 
@@ -396,6 +439,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setConnectionStatus('offline');
       setIsRoomSynced(false);
       setRemoteUsers([]);
+      setRemoteCursors([]);
       setYdoc(null);
       setAwareness(null);
       return;
@@ -406,6 +450,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     setSharedState(createDefaultSharedState());
     setRemoteUsers([]);
+    setRemoteCursors([]);
     setIsRoomSynced(false);
 
     const defaultIconsNow = buildDefaultDesktopIcons();
@@ -455,7 +500,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }));
         },
         onRemoteUsersChange: (users) => {
-          setRemoteUsers(users);
+          setRemoteCursors(users);
+          setRemoteUsers((prev) => (areLowFreqRemoteUsersEqual(prev, users) ? prev : users));
         },
       },
     );
@@ -473,6 +519,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setAwareness(null);
       setIsRoomSynced(false);
       setRemoteUsers([]);
+      setRemoteCursors([]);
     };
   }, [hasLoggedIn, userProfile.roomCode]);
 
@@ -1214,7 +1261,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     ],
   );
 
-  return <OSContext.Provider value={value}>{children}</OSContext.Provider>;
+  return (
+    <OSContext.Provider value={value}>
+      <RemoteCursorsContext.Provider value={remoteCursors}>
+        {children}
+      </RemoteCursorsContext.Provider>
+    </OSContext.Provider>
+  );
 };
 
 export function useOS(): OSContextValue {
@@ -1223,4 +1276,8 @@ export function useOS(): OSContextValue {
     throw new Error('useOS must be used within OSProvider');
   }
   return ctx;
+}
+
+export function useRemoteCursors(): RemotePresence[] {
+  return useContext(RemoteCursorsContext);
 }

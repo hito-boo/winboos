@@ -7,7 +7,7 @@ import {
   getCursorHotspotOffset,
   type ResizeCursorMode,
 } from './cursors';
-import { useOS } from './store';
+import { useOS, useRemoteCursors } from './store';
 
 export interface TrailPoint {
   id: number;
@@ -306,7 +306,8 @@ const RemoteCursorItem: React.FC<RemoteCursorItemProps> = React.memo(({ remote, 
 });
 
 export const CursorLayer: React.FC = () => {
-  const { userProfile, hasLoggedIn, remoteUsers, updateLocalPointer } = useOS();
+  const { userProfile, hasLoggedIn, updateLocalPointer } = useOS();
+  const remoteUsers = useRemoteCursors();
   const config = userProfile.cursor;
   const hotspot = getCursorHotspotOffset(config);
   const hotspotRef = useRef(hotspot);

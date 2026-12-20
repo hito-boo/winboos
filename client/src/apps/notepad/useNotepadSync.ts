@@ -7,10 +7,9 @@ import {
   type DesktopFileRecord,
 } from '@winboos/shared';
 
-const LOCAL_NOTEPAD_ORIGIN = 'local-notepad-edit';
-const FILE_MIRROR_DEBOUNCE_MS = 140;
+const FILE_MIRROR_DEBOUNCE_MS = 900;
 
-function applyTextDiffToYText(yText: Y.Text, nextValue: string): void {
+function applyTextDiffToYText(yText: Y.Text, nextValue: string, origin: unknown): void {
   const prevValue = yText.toString();
   if (prevValue === nextValue) return;
 
@@ -41,7 +40,7 @@ function applyTextDiffToYText(yText: Y.Text, nextValue: string): void {
     if (insertText.length > 0) {
       yText.insert(start, insertText);
     }
-  }, LOCAL_NOTEPAD_ORIGIN);
+  }, origin);
 }
 
 interface UseNotepadSyncParams {
@@ -80,6 +79,10 @@ export function useNotepadSync({
     (yText?.toString() ?? activeFile?.content ?? '').slice(0, maxChars),
   );
 
+  const localOriginRef = useRef<{ kind: 'local-notepad'; windowId: string }>({
+    kind: 'local-notepad',
+    windowId,
+  });
   const mirrorTimerRef = useRef<number | null>(null);
   const pendingMirrorRef = useRef<{ fileId: string; content: string } | null>(null);
   const onMirrorRef = useRef(onMirrorFileContent);
@@ -129,7 +132,7 @@ export function useNotepadSync({
         if (yText.length === 0) {
           yText.insert(0, activeFile.content.slice(0, maxChars));
         }
-      }, LOCAL_NOTEPAD_ORIGIN);
+      }, localOriginRef.current);
     }
 
     setContent(yText.toString().slice(0, maxChars));
@@ -138,11 +141,11 @@ export function useNotepadSync({
       transaction: { origin: unknown };
       delta: Array<{ retain?: number; insert?: string | object; delete?: number }>;
     }) => {
-      const nextText = yText.toString().slice(0, maxChars);
-      if (event.transaction.origin === LOCAL_NOTEPAD_ORIGIN) {
-        setContent(nextText);
+      if (event.transaction.origin === localOriginRef.current) {
         return;
       }
+
+      const nextText = yText.toString().slice(0, maxChars);
 
       const el = textareaRef.current;
       const hadFocus = el !== null && document.activeElement === el;
@@ -193,7 +196,7 @@ export function useNotepadSync({
       const nextValue = rawNext.slice(0, maxChars);
       setContent(nextValue);
       if (yText) {
-        applyTextDiffToYText(yText, nextValue);
+        applyTextDiffToYText(yText, nextValue, localOriginRef.current);
       }
       if (effectiveFileId) {
         scheduleMirror(effectiveFileId, nextValue);
@@ -207,7 +210,7 @@ export function useNotepadSync({
     if (yText && yText.length > 0) {
       yText.doc?.transact(() => {
         yText.delete(0, yText.length);
-      }, LOCAL_NOTEPAD_ORIGIN);
+      }, localOriginRef.current);
     }
     if (effectiveFileId) {
       scheduleMirror(effectiveFileId, '');

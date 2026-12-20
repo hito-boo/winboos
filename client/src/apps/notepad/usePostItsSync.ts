@@ -22,8 +22,8 @@ import { useOS } from '../../os/store';
 
 const LOCAL_POSTIT_MOVE_ORIGIN = 'local-postit-move';
 const LOCAL_POSTIT_TEXT_ORIGIN = 'local-postit-text';
-const POSTIT_MOVE_THROTTLE_MS = 28;
-const POSTIT_TEXT_THROTTLE_MS = 75;
+const POSTIT_MOVE_THROTTLE_MS = 32;
+const POSTIT_TEXT_THROTTLE_MS = 60;
 
 function generatePostItId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -132,6 +132,47 @@ export function usePostItsSync() {
 
   const pendingTextsRef = useRef<Map<string, string>>(new Map());
   const textTimerRef = useRef<number | null>(null);
+  const lastTextFlushRef = useRef<number>(0);
+
+  const flushPendingTexts = useCallback(
+    (onlyId?: string) => {
+      if (!ydoc || pendingTextsRef.current.size === 0) return;
+
+      let batch: Array<[string, string]>;
+      if (onlyId) {
+        const val = pendingTextsRef.current.get(onlyId);
+        if (val === undefined) return;
+        pendingTextsRef.current.delete(onlyId);
+        batch = [[onlyId, val]];
+      } else {
+        batch = Array.from(pendingTextsRef.current.entries());
+        pendingTextsRef.current.clear();
+        if (textTimerRef.current !== null) {
+          window.clearTimeout(textTimerRef.current);
+          textTimerRef.current = null;
+        }
+      }
+
+      lastTextFlushRef.current = performance.now();
+      const map = ydoc.getMap<PostItRecord>(YDOC_KEYS.POSTITS);
+      ydoc.transact(() => {
+        for (const [noteId, nextText] of batch) {
+          const existing = map.get(noteId);
+          if (existing && existing.text !== nextText) {
+            const clean = sanitizePostIt({
+              ...existing,
+              text: nextText,
+              updatedAt: Date.now(),
+            });
+            if (clean) {
+              map.set(noteId, clean);
+            }
+          }
+        }
+      }, LOCAL_POSTIT_TEXT_ORIGIN);
+    },
+    [ydoc],
+  );
 
   useEffect(() => {
     if (!ydoc) {
@@ -149,7 +190,55 @@ export function usePostItsSync() {
       ) {
         return;
       }
-      setPostits(readPostItsFromMap(map));
+
+      const changedKeys = event.changes.keys;
+
+      // Remove pending buffers for notes deleted remotely
+      changedKeys.forEach((change, key) => {
+        if (change.action === 'delete') {
+          pendingTextsRef.current.delete(key);
+          pendingGeometryRef.current.delete(key);
+        }
+      });
+
+      setPostits((prev) => {
+        const prevById = new Map<string, PostItRecord>();
+        for (const item of prev) {
+          prevById.set(item.id, item);
+        }
+
+        const nextItems: PostItRecord[] = [];
+        map.forEach((raw, key) => {
+          // Preserve exact object reference & any local unflushed edits for untouched Post-its
+          const existingPrev = prevById.get(key);
+          if (existingPrev && !changedKeys.has(key)) {
+            nextItems.push(existingPrev);
+            return;
+          }
+
+          const clean = sanitizePostIt(raw);
+          if (!clean) return;
+
+          const pendingText = pendingTextsRef.current.get(clean.id);
+          const pendingGeom = pendingGeometryRef.current.get(clean.id);
+          if (pendingText !== undefined || pendingGeom !== undefined) {
+            nextItems.push({
+              ...clean,
+              ...(pendingText !== undefined ? { text: pendingText } : undefined),
+              ...(pendingGeom?.x !== undefined ? { x: pendingGeom.x } : undefined),
+              ...(pendingGeom?.y !== undefined ? { y: pendingGeom.y } : undefined),
+              ...(pendingGeom?.width !== undefined ? { width: pendingGeom.width } : undefined),
+              ...(pendingGeom?.height !== undefined ? { height: pendingGeom.height } : undefined),
+            });
+            return;
+          }
+
+          nextItems.push(clean);
+        });
+
+        nextItems.sort((a, b) => a.id.localeCompare(b.id));
+        return nextItems.slice(0, MAX_POSTITS);
+      });
     };
 
     map.observe(handleObserve);
@@ -163,10 +252,11 @@ export function usePostItsSync() {
         window.clearTimeout(textTimerRef.current);
         textTimerRef.current = null;
       }
+      flushPendingTexts();
       pendingGeometryRef.current.clear();
       pendingTextsRef.current.clear();
     };
-  }, [ydoc]);
+  }, [ydoc, flushPendingTexts]);
 
   const addPostIt = useCallback(
     (options?: Omit<CreatePostItOptions, 'author'>) => {
@@ -264,33 +354,21 @@ export function usePostItsSync() {
       if (!ydoc) return;
       pendingTextsRef.current.set(id, text);
 
-      if (textTimerRef.current !== null) {
-        window.clearTimeout(textTimerRef.current);
+      const elapsed = performance.now() - lastTextFlushRef.current;
+      if (elapsed >= POSTIT_TEXT_THROTTLE_MS) {
+        if (textTimerRef.current !== null) {
+          window.clearTimeout(textTimerRef.current);
+          textTimerRef.current = null;
+        }
+        flushPendingTexts();
+      } else if (textTimerRef.current === null) {
+        textTimerRef.current = window.setTimeout(() => {
+          textTimerRef.current = null;
+          flushPendingTexts();
+        }, POSTIT_TEXT_THROTTLE_MS - elapsed);
       }
-      textTimerRef.current = window.setTimeout(() => {
-        textTimerRef.current = null;
-        if (!ydoc || pendingTextsRef.current.size === 0) return;
-        const batch = Array.from(pendingTextsRef.current.entries());
-        pendingTextsRef.current.clear();
-        const map = ydoc.getMap<PostItRecord>(YDOC_KEYS.POSTITS);
-        ydoc.transact(() => {
-          for (const [noteId, nextText] of batch) {
-            const existing = map.get(noteId);
-            if (existing) {
-              const clean = sanitizePostIt({
-                ...existing,
-                text: nextText,
-                updatedAt: Date.now(),
-              });
-              if (clean) {
-                map.set(noteId, clean);
-              }
-            }
-          }
-        }, LOCAL_POSTIT_TEXT_ORIGIN);
-      }, POSTIT_TEXT_THROTTLE_MS);
     },
-    [ydoc],
+    [ydoc, flushPendingTexts],
   );
 
   const setPostItColor = useCallback(
@@ -330,6 +408,7 @@ export function usePostItsSync() {
     movePostIt,
     resizePostIt,
     updatePostItText,
+    flushPostItText: flushPendingTexts,
     setPostItColor,
     deletePostIt,
   };
