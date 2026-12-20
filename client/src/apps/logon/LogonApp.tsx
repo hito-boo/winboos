@@ -3,10 +3,9 @@ import { generateRoomCode, sanitizeRoomCode } from '@winboos/shared';
 import { WinIcon } from '../../assets/icons';
 import { useOS } from '../../os/store';
 
-export interface AppComponentProps {
-  windowId: string;
-  onClose: () => void;
-}
+import type { AppComponentProps } from '../registry';
+
+export type { AppComponentProps };
 
 export const LogonApp: React.FC<AppComponentProps> = ({ onClose }) => {
   const { userProfile, updateSession, logoutToLoginScreen } = useOS();

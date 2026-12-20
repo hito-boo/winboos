@@ -1,0 +1,513 @@
+/* Collaborative Notepad & Desktop Post-its (isolated app styles) */
+
+.w98-notepad {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: -8px;
+  background: var(--w98-surface);
+  position: relative;
+}
+
+.w98-notepad-menubar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--w98-shadow);
+  box-shadow: 0 1px 0 var(--w98-highlight);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+}
+
+.w98-menubar-group {
+  position: relative;
+}
+
+.w98-menubar-trigger {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 7px;
+  min-height: 20px;
+  color: var(--w98-text);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  touch-action: manipulation;
+}
+
+.w98-menubar-trigger:hover {
+  box-shadow:
+    inset -1px -1px 0 var(--w98-shadow),
+    inset 1px 1px 0 var(--w98-highlight);
+}
+
+.w98-menubar-trigger.is-open {
+  background: var(--w98-navy);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.w98-menubar-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 206px;
+  background: var(--w98-surface);
+  padding: 3px;
+  z-index: 30;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-surface-light),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-highlight),
+    2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.w98-menubar-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px 4px 8px;
+  text-align: left;
+  color: var(--w98-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.w98-menubar-item:hover:not(:disabled) {
+  background: var(--w98-navy);
+  color: #ffffff;
+}
+
+.w98-menubar-item:disabled {
+  color: var(--w98-text-disabled);
+  text-shadow: 1px 1px 0 var(--w98-highlight);
+}
+
+.w98-menubar-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.w98-menubar-check {
+  width: 12px;
+  display: inline-block;
+  text-align: center;
+  font-weight: bold;
+}
+
+.w98-menubar-shortcut {
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+.w98-menubar-sep {
+  height: 2px;
+  margin: 3px 2px;
+  border-top: 1px solid var(--w98-shadow);
+  border-bottom: 1px solid var(--w98-highlight);
+}
+
+.w98-notepad-editor-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 3px 4px 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.w98-notepad-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 120px;
+  resize: none;
+  border: none;
+  padding: 6px 8px;
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Fixedsys', 'Consolas', 'Courier New', monospace;
+  line-height: 1.42;
+  overflow: auto;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-dark);
+  outline: none;
+}
+
+.w98-notepad-textarea.is-nowrap {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.w98-notepad-banner {
+  margin: 0 4px 3px;
+  padding: 3px 7px;
+  background: #ffffe1;
+  border: 1px solid #808080;
+  color: #000000;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.w98-notepad-statusbar {
+  padding: 0 4px 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.w98-notepad-status-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline Win98 Modal Dialog (Save As) inside Notepad */
+.w98-notepad-dialog-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  z-index: 40;
+}
+
+.w98-notepad-dialog {
+  width: 100%;
+  max-width: 340px;
+  background: var(--w98-surface);
+  padding: 3px;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-surface-light),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-highlight),
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.w98-notepad-dialog-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.w98-notepad-dialog-warning {
+  padding: 5px 7px;
+  background: #ffffe1;
+  border: 1px solid #998714;
+  color: #000000;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.w98-notepad-dialog-error {
+  padding: 4px 6px;
+  background: #ffe0e0;
+  border: 1px solid #990000;
+  color: #660000;
+  font-size: 10px;
+}
+
+/* Collaborative Post-it Layer on Desktop */
+.postit-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+
+.postit-note {
+  position: absolute;
+  min-width: 156px;
+  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #000000;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.65),
+    2px 2px 0 rgba(0, 0, 0, 0.32);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.postit-header {
+  height: 21px;
+  padding: 2px 3px 2px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.28);
+  touch-action: none;
+  cursor: move;
+  flex-shrink: 0;
+}
+
+.postit-header-grip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  font-size: 10px;
+  font-weight: bold;
+  color: rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postit-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.postit-tool-btn {
+  width: 16px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.55);
+  color: #000000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.postit-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.postit-color-btn {
+  width: auto;
+  padding: 0 4px;
+  gap: 3px;
+  font-size: 9px;
+  font-weight: normal;
+}
+
+.postit-color-btn-label {
+  line-height: 1;
+}
+
+.postit-color-dot {
+  width: 8px;
+  height: 8px;
+  border: 1px solid #000000;
+  display: block;
+  flex-shrink: 0;
+}
+
+.postit-palette-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 5px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #000000;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.postit-palette-presets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.postit-palette-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.postit-palette-custom-label {
+  font-size: 10px;
+  color: #000000;
+}
+
+.postit-palette-swatch {
+  flex: 1;
+  height: 14px;
+  border: 1px solid #000000;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.postit-palette-swatch.is-active {
+  outline: 2px solid #000080;
+  outline-offset: -1px;
+}
+
+.postit-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: none;
+  resize: none;
+  background: transparent;
+  color: #111111;
+  padding: 6px 7px;
+  font-family: var(--w98-font);
+  font-size: 11px;
+  line-height: 1.38;
+  outline: none;
+  touch-action: pan-y;
+}
+
+.postit-textarea::placeholder {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.postit-note.is-dark-bg .postit-textarea::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.postit-footer {
+  padding: 2px 14px 3px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9px;
+  color: rgba(0, 0, 0, 0.65);
+  border-top: 1px dotted rgba(0, 0, 0, 0.22);
+  flex-shrink: 0;
+}
+
+.postit-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postit-count {
+  flex-shrink: 0;
+}
+
+.postit-resize-handle {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+
+.postit-resize-e {
+  top: 22px;
+  bottom: 12px;
+  right: -3px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.postit-resize-s {
+  left: 6px;
+  right: 12px;
+  bottom: -3px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.postit-resize-se {
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+  background-image: linear-gradient(
+    135deg,
+    transparent 0%,
+    transparent 45%,
+    rgba(0, 0, 0, 0.35) 45%,
+    rgba(0, 0, 0, 0.35) 55%,
+    transparent 55%,
+    transparent 68%,
+    rgba(0, 0, 0, 0.35) 68%,
+    rgba(0, 0, 0, 0.35) 78%,
+    transparent 78%
+  );
+}
+
+.postit-note.is-dark-bg .postit-resize-se {
+  background-image: linear-gradient(
+    135deg,
+    transparent 0%,
+    transparent 45%,
+    rgba(255, 255, 255, 0.55) 45%,
+    rgba(255, 255, 255, 0.55) 55%,
+    transparent 55%,
+    transparent 68%,
+    rgba(255, 255, 255, 0.55) 68%,
+    rgba(255, 255, 255, 0.55) 78%,
+    transparent 78%
+  );
+}
+
+@media (max-width: 640px) {
+  .w98-menubar-trigger {
+    padding: 3px 8px;
+    min-height: 24px;
+  }
+
+  .w98-menubar-dropdown {
+    min-width: 190px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .w98-menubar-item {
+    padding: 6px 10px 6px 8px;
+  }
+
+  .w98-notepad-statusbar {
+    flex-wrap: wrap;
+  }
+
+  .w98-notepad-status-file {
+    min-width: 120px;
+  }
+
+  .postit-header {
+    height: 24px;
+  }
+
+  .postit-tool-btn {
+    width: 20px;
+    height: 18px;
+  }
+
+  .postit-color-btn {
+    width: auto;
+    padding: 0 5px;
+  }
+
+  .postit-resize-se {
+    width: 18px;
+    height: 18px;
+  }
+}

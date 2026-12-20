@@ -45,7 +45,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div>
           <div style={{ fontSize: 15, fontWeight: 'bold' }}>Winboos 98</div>
           <div style={{ fontSize: 11, opacity: 0.92 }}>
-            Desktop Retrô Colaborativo - v0.2.3.1 (Mobile, Touch &amp; Seleção Compartilhada)
+            Desktop Retrô Colaborativo - v0.3.0 (Arquivos no Desktop, Bloco de Notas &amp; Post-its)
           </div>
         </div>
       </div>
@@ -116,6 +116,20 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
           onClick={() => openApp('room-board')}
         >
           Mural da Sala
+        </button>
+        <button
+          type="button"
+          className="w98-btn"
+          onClick={() => openApp('notepad')}
+        >
+          Bloco de Notas
+        </button>
+        <button
+          type="button"
+          className="w98-btn"
+          onClick={() => openApp('postit')}
+        >
+          Novo Post-it
         </button>
         <button
           type="button"

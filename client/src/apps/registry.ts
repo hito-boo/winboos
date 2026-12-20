@@ -4,8 +4,15 @@ import { AboutApp } from './about/AboutApp';
 import { CursorSettingsApp } from './cursor-settings/CursorSettingsApp';
 import { DisplayPropertiesApp } from './display-properties/DisplayPropertiesApp';
 import { ProjectInfoApp } from './info/ProjectInfoApp';
-import { LogonApp, type AppComponentProps } from './logon/LogonApp';
+import { LogonApp } from './logon/LogonApp';
+import { NotepadApp } from './notepad/NotepadApp';
 import { RoomBoardApp } from './room-board/RoomBoardApp';
+
+export interface AppComponentProps {
+  windowId: string;
+  fileId?: string;
+  onClose: () => void;
+}
 
 export type AppId =
   | 'logon'
@@ -13,7 +20,9 @@ export type AppId =
   | 'cursor-settings'
   | 'about'
   | 'project-info'
-  | 'room-board';
+  | 'room-board'
+  | 'notepad'
+  | 'postit';
 
 export interface AppDefinition {
   id: AppId;
@@ -26,8 +35,11 @@ export interface AppDefinition {
   minHeight: number;
   resizable: boolean;
   singleton: boolean;
+  actionOnly?: boolean;
   component: React.FC<AppComponentProps>;
 }
+
+const ActionOnlyPlaceholder: React.FC<AppComponentProps> = () => null;
 
 export const APP_REGISTRY: Record<AppId, AppDefinition> = {
   logon: {
@@ -108,8 +120,43 @@ export const APP_REGISTRY: Record<AppId, AppDefinition> = {
     singleton: true,
     component: RoomBoardApp,
   },
+  notepad: {
+    id: 'notepad',
+    title: 'Bloco de Notas',
+    icon: 'notepad',
+    scope: 'shared',
+    defaultWidth: 500,
+    defaultHeight: 380,
+    minWidth: 320,
+    minHeight: 240,
+    resizable: true,
+    singleton: false,
+    component: NotepadApp,
+  },
+  postit: {
+    id: 'postit',
+    title: 'Post-it',
+    icon: 'postit',
+    scope: 'shared',
+    defaultWidth: 188,
+    defaultHeight: 158,
+    minWidth: 168,
+    minHeight: 138,
+    resizable: false,
+    singleton: false,
+    actionOnly: true,
+    component: ActionOnlyPlaceholder,
+  },
 };
 
-export function getAppDefinition(appId: AppId): AppDefinition | undefined {
-  return APP_REGISTRY[appId];
+export function normalizeAppId(rawAppId: string): AppId | undefined {
+  if (rawAppId in APP_REGISTRY) {
+    return rawAppId as AppId;
+  }
+  return undefined;
+}
+
+export function getAppDefinition(appId: AppId | string): AppDefinition | undefined {
+  const normalized = normalizeAppId(appId);
+  return normalized ? APP_REGISTRY[normalized] : undefined;
 }

@@ -16,8 +16,8 @@ const FEATURES = [
     desc: 'Ambiente compartilhado por link via WebSockets + Yjs para ver janelas, wallpaper, ícones e cursores dos amigos ao vivo.',
   },
   {
-    name: 'Mini-Apps Sociais (Em breve)',
-    desc: 'Bloco de Notas/Post-its, Paint compartilhado e Chat retrô estilo MSN/mIRC.',
+    name: 'Bloco de Notas, Arquivos & Post-its',
+    desc: 'Edição de texto ao vivo, arquivos .txt salvos direto no Desktop da sala e bilhetes Post-its coloridos compartilhados (Paint e Chat retrô em breve).',
   },
 ] as const;
 

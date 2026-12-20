@@ -1,15 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { MAX_SCRATCHPAD_CHARS } from '@winboos/shared';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type * as Y from 'yjs';
+import { MAX_SCRATCHPAD_CHARS, YDOC_KEYS } from '@winboos/shared';
 import { WinIcon } from '../../assets/icons';
 import { useOS } from '../../os/store';
-import type { AppComponentProps } from '../logon/LogonApp';
+import type { AppComponentProps } from '../registry';
+import './room-board.css';
 
 const LOCAL_BOARD_ORIGIN = 'local-room-board-edit';
 
-function applyTextDiffToYText(
-  yText: NonNullable<ReturnType<typeof useOS>['scratchpadText']>,
-  nextValue: string,
-): void {
+function applyTextDiffToYText(yText: Y.Text, nextValue: string): void {
   const prevValue = yText.toString();
   if (prevValue === nextValue) return;
 
@@ -44,8 +43,14 @@ function applyTextDiffToYText(
 }
 
 export const RoomBoardApp: React.FC<AppComponentProps> = () => {
-  const { scratchpadText, connectionStatus, remoteUsers, userProfile } = useOS();
-  const [content, setContent] = useState<string>(() => scratchpadText?.toString() ?? '');
+  const { ydoc, connectionStatus, remoteUsers, userProfile } = useOS();
+  const scratchpadText = useMemo(
+    () => (ydoc ? ydoc.getText(YDOC_KEYS.SCRATCHPAD) : null),
+    [ydoc],
+  );
+  const [content, setContent] = useState<string>(
+    () => scratchpadText?.toString().slice(0, MAX_SCRATCHPAD_CHARS) ?? '',
+  );
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -54,10 +59,13 @@ export const RoomBoardApp: React.FC<AppComponentProps> = () => {
       return;
     }
 
-    setContent(scratchpadText.toString());
+    setContent(scratchpadText.toString().slice(0, MAX_SCRATCHPAD_CHARS));
 
-    const handleObserve = (event: { transaction: { origin: unknown }; delta: Array<{ retain?: number; insert?: string | object; delete?: number }> }) => {
-      const nextText = scratchpadText.toString();
+    const handleObserve = (event: {
+      transaction: { origin: unknown };
+      delta: Array<{ retain?: number; insert?: string | object; delete?: number }>;
+    }) => {
+      const nextText = scratchpadText.toString().slice(0, MAX_SCRATCHPAD_CHARS);
       if (event.transaction.origin === LOCAL_BOARD_ORIGIN) {
         setContent(nextText);
         return;
