@@ -1,4 +1,4 @@
-# Winboos 98 (`v0.3.1`)
+# Winboos 98 (`v0.3.2`)
 
 ![React](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -10,11 +10,11 @@
 
 Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para criar um ambiente virtual nostálgico e interativo onde amigos podem personalizar o espaço e passar tempo juntos.
 
-> **Status:** Em desenvolvimento ativo - versão atual **`v0.3.1`** (Paint Retrô Colaborativo, Visualizador `.png`/`.gif` & Importação de Arquivos).
+> **Status:** Em desenvolvimento ativo - versão atual **`v0.3.2`** (Winboos Messenger: Chat da Sala & DMs Privadas).
 
 ---
 
-## O que já existe até a `v0.3.1`
+## O que já existe até a `v0.3.2`
 
 - **Motor Colaborativo em Tempo Real & Segurança (WebSockets + Yjs):**
   - Servidor WebSocket + Yjs (`server/`) com isolamento por sala (`ws://<host>:3001/<roomCode>`), heartbeat de 30s contra conexões fantasma, grace period de 5 minutos, validação de `Origin` (anti-CSWSH), limites de payload/documento/conexões/rate limit e cabeçalhos HTTP defensivos.
@@ -30,6 +30,8 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
   - Suporta salvar desenhos `.png` na Área de Trabalho (com confirmação de sobrescrita), importar imagens estáticas (`.png` ou `.gif` de 1 quadro), baixar `.png` no PC ou aplicar direto como papel de parede da sala.
 - **Visualizador de Imagens Retrô (`scope: 'shared'`, multi-janela):**
   - Abre arquivos `.png` e `.gif` (preservando animação) diretamente do Desktop com controles de **Zoom (`-`, `+`, `Ajustar`, `100%`, até `400%` e `Ctrl + Scroll`)**, dimensões da imagem e ações rápidas: *Baixar no PC*, *Papel de Parede* (inclusive GIF animado), *Abrir no Paint* (habilitado para imagens não animadas) e *Excluir*.
+- **Winboos Messenger (`scope: 'shared'`, Chat da Sala + DMs privadas):**
+  - Mensagens em tempo real via `Y.Array` (poda automática nas últimas 300), canal `# Chat da Sala` + conversas **DM privadas** entre usuários da sala (com filtro de privacidade, badge de não lidas por conversa e indicador *"digitando..."* por canal via `Awareness`), lista ao vivo de participantes online (recolhível no mobile), 10 emoticons pixel-art em SVG com seletor clicável, comandos `/me` e `/ajuda`, **Chamar Atenção (tremida MSN)** com cooldown de 10s e opção local *Tremida ON/OFF*, anti-flood e **badge de mensagens não lidas** na Barra de Tarefas e na bandeja.
 - **Bloco de Notas Colaborativo (`scope: 'shared'`, multi-janela):**
   - Suporta múltiplas janelas abertas simultaneamente sem misturar documentos: cada nova janela sem título tem seu próprio rascunho independente e cada arquivo `.txt` abre em sua própria janela sincronizada via `Y.Text` com preservação de cursor, barra de menu (*Arquivo*, *Editar*, *Exibir*), quebra de linha automática, 3 tamanhos de fonte, download `.txt`, barra de status e atalho para fixar texto como Post-it.
 - **Post-its Colaborativos no Desktop (`Post-it` app):**
@@ -64,7 +66,7 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - [x] **`v0.2.3.1` - Seleção Múltipla & Marquee Compartilhados:** Visualização em tempo real do quadrado de seleção (*marquee*) e dos ícones selecionados pelos demais participantes da sala via `Awareness`, com etiqueta retrô do autor.
 - [x] **`v0.3.0` - Base Modular, Arquivos no Desktop, Bloco de Notas & Post-its:** Contratos divididos por domínio (`os.ts`, `apps.ts`, `sanitizers.ts`), store desacoplado, sistema de arquivos virtual `.txt` no Desktop, Bloco de Notas Win98 colaborativo e Post-its coloridos sobre a Área de Trabalho.
 - [x] **`v0.3.1` - Paint Retrô Colaborativo, Visualizador `.png`/`.gif` & Importação de Arquivos:** Mini-app de desenho compartilhado estilo MS Paint 98 (`Awareness` + `Y.Array`), salvamento `.png` no Desktop, Visualizador de Imagens `.png`/`.gif` e importação segura de `.txt`/`.png`/`.gif` no Desktop, Bloco de Notas e Paint.
-- [ ] **`v0.3.2` - Chat Retrô Colaborativo (MSN / mIRC):** Chat da sala em tempo real com lista de participantes, emoticons retrô, `/me`, indicador "digitando..." e *Chamar Atenção* (tremida MSN).
+- [x] **`v0.3.2` - Winboos Messenger (Chat da Sala & DMs):** Mensagens em tempo real com canal `# Chat da Sala` e DMs privadas entre participantes, lista online, 10 emoticons pixel-art, `/me`, indicador "digitando...", *Chamar Atenção* (tremida MSN com cooldown e silenciar), badge de não lidas na Barra de Tarefas/bandeja e reflow automático dos ícones no zoom do navegador.
 - [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
 
 ---

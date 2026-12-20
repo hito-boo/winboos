@@ -405,7 +405,7 @@ const server = http.createServer((req, res) => {
       JSON.stringify({
         status: 'ok',
         service: 'winboos-server',
-        version: '0.3.1',
+        version: '0.3.2',
         activeRooms: rooms.size,
         totalConnections: getTotalConnections(),
       }),
@@ -414,7 +414,7 @@ const server = http.createServer((req, res) => {
   }
 
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Winboos 98 Server v0.3.1 - WebSocket + Yjs ativo.\n');
+  res.end('Winboos 98 Server v0.3.2 - WebSocket + Yjs ativo.\n');
 });
 
 const wss = new WebSocketServer({
@@ -540,6 +540,6 @@ wss.on('close', () => {
 
 server.listen(PORT, () => {
   console.log(
-    `[winboos-server] v0.3.1 listening on http://localhost:${PORT} (ws://localhost:${PORT}/<roomCode>)`,
+    `[winboos-server] v0.3.2 listening on http://localhost:${PORT} (ws://localhost:${PORT}/<roomCode>)`,
   );
 });
