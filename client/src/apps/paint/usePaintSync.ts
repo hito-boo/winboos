@@ -13,8 +13,29 @@ import {
 } from '@winboos/shared';
 import { useOS } from '../../os/store';
 
-const PREVIEW_THROTTLE_MS = 28;
+const PREVIEW_THROTTLE_MS = 50;
 const AWARENESS_PAINT_FIELD = 'paintPreview';
+
+function buildRemotePreviewsSignature(entries: readonly { clientId: number; preview: PaintPreview }[]): string {
+  if (entries.length === 0) return '';
+  return entries
+    .map(({ clientId, preview }) => {
+      const pts = preview.points;
+      const lastPt = pts && pts.length > 0 ? pts[pts.length - 1] : null;
+      return [
+        clientId,
+        preview.updatedAt,
+        preview.tool,
+        preview.color,
+        preview.size,
+        preview.filled ? 1 : 0,
+        pts ? `${pts.length}:${lastPt?.x ?? ''},${lastPt?.y ?? ''}` : '',
+        preview.from ? `${preview.from.x},${preview.from.y}` : '',
+        preview.to ? `${preview.to.x},${preview.to.y}` : '',
+      ].join('|');
+    })
+    .join(';');
+}
 
 export interface PaintMetaState {
   bgColor: string;
@@ -65,6 +86,7 @@ export function usePaintSync() {
   const lastPreviewFlushRef = useRef<number>(0);
   const previewTimerRef = useRef<number | null>(null);
   const pendingPreviewRef = useRef<PaintPreview | null>(null);
+  const lastRemoteSigRef = useRef<string>('');
 
   useEffect(() => {
     if (!ydoc) {
@@ -93,22 +115,31 @@ export function usePaintSync() {
 
   useEffect(() => {
     if (!awareness || !ydoc) {
+      lastRemoteSigRef.current = '';
       setRemotePreviews([]);
       return;
     }
 
+    lastRemoteSigRef.current = '';
     const localClientId = ydoc.clientID;
 
     const readRemotes = () => {
       const states = awareness.getStates();
-      const previews: PaintPreview[] = [];
+      const entries: { clientId: number; preview: PaintPreview }[] = [];
       states.forEach((rawState, clientId) => {
         if (clientId === localClientId || !rawState || typeof rawState !== 'object') return;
         const field = (rawState as Record<string, unknown>)[AWARENESS_PAINT_FIELD];
+        if (!field) return;
         const clean = sanitizePaintPreview(field);
-        if (clean) previews.push(clean);
+        if (clean) entries.push({ clientId, preview: clean });
       });
-      setRemotePreviews(previews);
+      entries.sort((a, b) => a.clientId - b.clientId);
+      const nextSig = buildRemotePreviewsSignature(entries);
+      if (nextSig === lastRemoteSigRef.current) {
+        return;
+      }
+      lastRemoteSigRef.current = nextSig;
+      setRemotePreviews(entries.map((entry) => entry.preview));
     };
 
     readRemotes();

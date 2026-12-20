@@ -24,7 +24,11 @@ import {
 import { useOS } from '../../os/store';
 import { WinColorPicker } from '../../os/WinColorPicker';
 import type { AppComponentProps } from '../registry';
-import { renderBasePaintCanvas, renderOverlayPaintCanvas } from './paintRenderer';
+import {
+  drawPaintStrokeOrShape,
+  renderBasePaintCanvas,
+  renderOverlayPaintCanvas,
+} from './paintRenderer';
 import { usePaintSync } from './usePaintSync';
 import './paint.css';
 
@@ -117,15 +121,26 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const menubarRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coordsCellRef = useRef<HTMLSpanElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const effectiveBgRef = useRef<string>(DEFAULT_PAINT_BG_COLOR);
+  const renderedBaseRef = useRef<{
+    initialized: boolean;
+    bgColor: string;
+    bgImgVersion: number;
+    opIds: string[];
+  }>({
+    initialized: false,
+    bgColor: DEFAULT_PAINT_BG_COLOR,
+    bgImgVersion: -1,
+    opIds: [],
+  });
 
   const [openMenu, setOpenMenu] = useState<PaintMenuKey | null>(null);
   const [tool, setTool] = useState<PaintTool>('brush');
   const [color, setColor] = useState<string>('#000000');
   const [size, setSize] = useState<number>(4);
   const [filledShape, setFilledShape] = useState<boolean>(false);
-  const [cursorCoords, setCursorCoords] = useState<PaintPoint | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [bgImgVersion, setBgImgVersion] = useState<number>(0);
 
@@ -189,6 +204,12 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
     };
   }, [meta.bgImage]);
 
+  const updateCoordsDisplay = useCallback((pt: PaintPoint | null) => {
+    const el = coordsCellRef.current;
+    if (!el) return;
+    el.textContent = pt ? `${Math.round(pt.x)}, ${Math.round(pt.y)} px` : '720 x 480';
+  }, []);
+
   const redrawOverlay = useCallback(() => {
     const overlay = overlayCanvasRef.current;
     if (!overlay) return;
@@ -201,19 +222,61 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
     });
   }, [remotePreviews]);
 
-  // Redraw base canvas whenever ops, meta.bgColor, or loaded bgImage changes
+  const redrawOverlayRef = useRef(redrawOverlay);
+  redrawOverlayRef.current = redrawOverlay;
+
+  // Redraw base canvas incrementally when ops append, or full replay on clear/undo/bg change.
+  // Intentionally decoupled from redrawOverlay so remote cursor/preview ticks never replay base ops.
   useEffect(() => {
     const base = baseCanvasRef.current;
     if (!base) return;
-    const ctx = base.getContext('2d');
+    const ctx = base.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
-    effectiveBgRef.current = renderBasePaintCanvas(ctx, {
-      baseBgColor: meta.bgColor,
-      bgImageElement: bgImgRef.current,
-      ops,
-    });
-    redrawOverlay();
-  }, [ops, meta.bgColor, bgImgVersion, redrawOverlay]);
+
+    const prev = renderedBaseRef.current;
+    let canRenderIncrementally =
+      prev.initialized &&
+      prev.bgColor === meta.bgColor &&
+      prev.bgImgVersion === bgImgVersion &&
+      ops.length >= prev.opIds.length;
+
+    if (canRenderIncrementally) {
+      for (let i = 0; i < prev.opIds.length; i += 1) {
+        if (ops[i]?.id !== prev.opIds[i]) {
+          canRenderIncrementally = false;
+          break;
+        }
+      }
+    }
+
+    if (canRenderIncrementally) {
+      if (ops.length > prev.opIds.length) {
+        let effectiveBg = effectiveBgRef.current;
+        for (let i = prev.opIds.length; i < ops.length; i += 1) {
+          const op = ops[i];
+          if (op.tool === 'fill' && !op.from) {
+            effectiveBg = op.color;
+          }
+          drawPaintStrokeOrShape(ctx, op, effectiveBg);
+        }
+        effectiveBgRef.current = effectiveBg;
+      }
+    } else {
+      effectiveBgRef.current = renderBasePaintCanvas(ctx, {
+        baseBgColor: meta.bgColor,
+        bgImageElement: bgImgRef.current,
+        ops,
+      });
+    }
+
+    renderedBaseRef.current = {
+      initialized: true,
+      bgColor: meta.bgColor,
+      bgImgVersion,
+      opIds: ops.map((op) => op.id),
+    };
+    redrawOverlayRef.current();
+  }, [ops, meta.bgColor, bgImgVersion]);
 
   // Redraw overlay whenever remote previews update
   useEffect(() => {
@@ -280,7 +343,7 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
 
     const pt = toCanvasPoint(e.clientX, e.clientY);
     if (!pt) return;
-    setCursorCoords(pt);
+    updateCoordsDisplay(pt);
 
     const author = userProfile.nickname || 'Visitante98';
 
@@ -333,7 +396,7 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
       if (moveEvent.pointerId !== pointerId || drawingPointerIdRef.current !== pointerId) return;
       const curPt = toCanvasPoint(moveEvent.clientX, moveEvent.clientY);
       if (!curPt) return;
-      setCursorCoords(curPt);
+      updateCoordsDisplay(curPt);
 
       const current = localPreviewRef.current;
       if (!current) return;
@@ -400,7 +463,7 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const pt = toCanvasPoint(e.clientX, e.clientY);
-    if (pt) setCursorCoords(pt);
+    if (pt) updateCoordsDisplay(pt);
   };
 
   const exportCurrentPng = (): string | null => {
@@ -789,7 +852,7 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
               aria-label="Tela de desenho colaborativa do Paint"
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
-              onPointerLeave={() => setCursorCoords(null)}
+              onPointerLeave={() => updateCoordsDisplay(null)}
             />
             <canvas
               ref={overlayCanvasRef}
@@ -850,8 +913,8 @@ export const PaintApp: React.FC<AppComponentProps> = () => {
         <span className="w98-status-cell" style={{ flex: 1 }}>
           {activeToolLabel} ({size}px)
         </span>
-        <span className="w98-status-cell">
-          {cursorCoords ? `${Math.round(cursorCoords.x)}, ${Math.round(cursorCoords.y)} px` : '720 x 480'}
+        <span ref={coordsCellRef} className="w98-status-cell">
+          720 x 480
         </span>
         <span className="w98-status-cell">
           {ops.length}/{MAX_PAINT_OPS} traços
