@@ -1,119 +1,38 @@
-export type AppScope = 'shared' | 'local';
-
-export type CursorPresetId =
-  | 'classic-arrow'
-  | 'pixel-hand'
-  | 'retro-crosshair'
-  | 'pixel-star'
-  | 'pixel-heart'
-  | 'retro-sword'
-  | 'custom-image';
-
-export type CursorTrailType = 'none' | 'classic-win98' | 'sparkles' | 'ribbon';
-
-export interface CursorConfig {
-  preset: CursorPresetId;
-  customImageUrl?: string;
-  fillColor: string;
-  strokeColor: string;
-  strokeWidth: number;
-  size: number;
-  trail: CursorTrailType;
-  trailIntensity: number;
-}
-
-export type WallpaperType = 'solid' | 'preset' | 'image';
-
-export type WallpaperPresetId =
-  | 'clouds'
-  | 'geometric-tiles'
-  | 'retro-grid'
-  | 'starry-night';
-
-export type WallpaperFitMode = 'center' | 'tile' | 'stretch' | 'fit';
-
-export interface WallpaperConfig {
-  type: WallpaperType;
-  backgroundColor: string;
-  presetId?: WallpaperPresetId;
-  imageUrl?: string;
-  fitMode: WallpaperFitMode;
-}
-
-export interface UserProfile {
-  id: string;
-  nickname: string;
-  roomCode: string;
-  cursor: CursorConfig;
-}
-
-export interface WindowConfig {
-  id: string;
-  appId: string;
-  title: string;
-  icon: string;
-  scope: AppScope;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  minWidth: number;
-  minHeight: number;
-  zIndex: number;
-  minimized: boolean;
-  maximized: boolean;
-  resizable: boolean;
-}
-
-export interface DesktopIconConfig {
-  id: string;
-  appId: string;
-  label: string;
-  icon: string;
-  scope: AppScope;
-  x: number;
-  y: number;
-}
-
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
-
-export interface MarqueeBox {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-export interface RemotePresence {
-  clientId: number;
-  userId: string;
-  nickname: string;
-  cursor: CursorConfig;
-  x: number;
-  y: number;
-  visible: boolean;
-  marquee: MarqueeBox | null;
-  selectedIconIds: string[];
-  updatedAt: number;
-}
-
-export const YDOC_KEYS = {
-  WALLPAPER: 'wallpaper',
-  WINDOWS: 'windows',
-  ICONS: 'icons',
-  SCRATCHPAD: 'scratchpad',
-} as const;
-
-export const MAX_NICKNAME_LENGTH = 24;
-export const MAX_SCRATCHPAD_CHARS = 50_000;
-export const MAX_SHARED_WINDOWS = 20;
-export const MAX_DESKTOP_ICONS = 64;
-export const MAX_SHARED_ZINDEX = 8000;
-export const MAX_WALLPAPER_DATA_URL_LENGTH = 1_450_000;
-export const MAX_CURSOR_DATA_URL_LENGTH = 175_000;
-export const MAX_WALLPAPER_GIF_BYTES = 1024 * 1024; // 1 MB
-export const MAX_CURSOR_GIF_BYTES = 120 * 1024; // 120 KB
-export const MAX_IMAGE_HTTP_URL_LENGTH = 2048;
+import {
+  DEFAULT_CURSOR_CONFIG,
+  DEFAULT_WALLPAPER_CONFIG,
+  MAX_CURSOR_DATA_URL_LENGTH,
+  MAX_DESKTOP_ICONS,
+  MAX_IMAGE_HTTP_URL_LENGTH,
+  MAX_NICKNAME_LENGTH,
+  MAX_WALLPAPER_DATA_URL_LENGTH,
+  type CursorConfig,
+  type CursorPresetId,
+  type CursorTrailType,
+  type MarqueeBox,
+  type WallpaperConfig,
+  type WallpaperFitMode,
+  type WallpaperPresetId,
+  type WallpaperType,
+} from './os.js';
+import {
+  DEFAULT_POSTIT_HEIGHT,
+  DEFAULT_POSTIT_WIDTH,
+  MAX_FILE_NAME_LENGTH,
+  MAX_IMAGE_FILE_DATA_URL_LENGTH,
+  MAX_POSTIT_CHARS,
+  MAX_POSTIT_HEIGHT,
+  MAX_POSTIT_WIDTH,
+  MAX_TEXT_FILE_CHARS,
+  MIN_POSTIT_HEIGHT,
+  MIN_POSTIT_WIDTH,
+  POSTIT_COLOR_ORDER,
+  type DesktopFileKind,
+  type DesktopFileRecord,
+  type PostItColor,
+  type PostItPresetColor,
+  type PostItRecord,
+} from './apps.js';
 
 const VALID_CURSOR_PRESETS: ReadonlySet<CursorPresetId> = new Set([
   'classic-arrow',
@@ -146,8 +65,12 @@ const VALID_WALLPAPER_FITS: ReadonlySet<WallpaperFitMode> = new Set([
   'fit',
 ]);
 
+const VALID_POSTIT_COLORS: ReadonlySet<PostItPresetColor> = new Set(POSTIT_COLOR_ORDER);
+
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const CONTROL_OR_CSS_UNSAFE_REGEX = /[\u0000-\u001f\u007f"'\\()<>`\s]/;
+const BIDI_OVERRIDE_REGEX = /[\u202a-\u202e\u2066-\u2069]/g;
+const WINDOWS_RESERVED_FILENAME_REGEX = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 export function clampNumber(raw: unknown, min: number, max: number, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
@@ -175,6 +98,22 @@ export function sanitizeNickname(raw: unknown, fallback = 'Visitante98'): string
   if (typeof raw !== 'string') return fallback;
   const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NICKNAME_LENGTH);
   return cleaned || fallback;
+}
+
+export function sanitizeRoomCode(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, '')
+    .slice(0, 32);
+}
+
+export function sanitizeEntityId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!clean || clean.length > 64) return null;
+  if (!/^[a-zA-Z0-9._-]+$/.test(clean)) return null;
+  return clean;
 }
 
 export function sanitizeMarqueeBox(raw: unknown): MarqueeBox | null {
@@ -313,78 +252,128 @@ export function sanitizeWallpaperConfig(raw: unknown): WallpaperConfig {
   };
 }
 
-export const WIN98_DEFAULT_DESKTOP_COLOR = '#008080';
+export function sanitizeFileName(raw: unknown, kind: DesktopFileKind = 'text'): string {
+  const ext = kind === 'image' ? '.png' : '.txt';
+  const fallbackBase = kind === 'image' ? 'desenho' : 'nota';
 
-export const WIN98_COLOR_PALETTE: readonly string[] = [
-  '#008080', // Classic Teal
-  '#000080', // Win98 Navy
-  '#000000', // Black
-  '#808080', // Dark Gray
-  '#c0c0c0', // Silver
-  '#ffffff', // White
-  '#800000', // Maroon
-  '#ff0000', // Red
-  '#808000', // Olive
-  '#ffff00', // Yellow
-  '#008000', // Green
-  '#00ff00', // Lime
-  '#00ffff', // Aqua
-  '#0000ff', // Blue
-  '#800080', // Purple
-  '#ff00ff', // Fuchsia
-  '#3a6ea5', // Classic Slate Blue
-  '#2b4c7e', // Deep Cobalt
-  '#1b3b36', // Pine Green
-  '#4b2e5e', // Retro Plum
-] as const;
+  if (typeof raw !== 'string') {
+    return `${fallbackBase}${ext}`;
+  }
 
-export const DEFAULT_CURSOR_CONFIG: CursorConfig = {
-  preset: 'classic-arrow',
-  fillColor: '#ffffff',
-  strokeColor: '#000000',
-  strokeWidth: 1.5,
-  size: 24,
-  trail: 'none',
-  trailIntensity: 5,
-};
+  let cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(BIDI_OVERRIDE_REGEX, '')
+    .replace(/[/\\:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-export const DEFAULT_WALLPAPER_CONFIG: WallpaperConfig = {
-  type: 'solid',
-  backgroundColor: WIN98_DEFAULT_DESKTOP_COLOR,
-  presetId: 'clouds',
-  fitMode: 'stretch',
-};
+  // Strip leading/trailing dots and spaces (prevents hidden files or weird extensions)
+  cleaned = cleaned.replace(/^[. ]+|[. ]+$/g, '').trim();
 
-export function sanitizeRoomCode(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]/g, '')
-    .slice(0, 32);
+  const lower = cleaned.toLowerCase();
+  let base = lower.endsWith(ext) ? cleaned.slice(0, cleaned.length - ext.length).trim() : cleaned;
+  base = base.replace(/^[. ]+|[. ]+$/g, '').trim();
+
+  const maxBaseLen = Math.max(1, MAX_FILE_NAME_LENGTH - ext.length);
+  base = base.slice(0, maxBaseLen).trim();
+
+  if (!base || WINDOWS_RESERVED_FILENAME_REGEX.test(base)) {
+    base = fallbackBase;
+  }
+
+  return `${base}${ext}`;
 }
 
-function getCryptoRandomBytes(length: number): Uint8Array {
-  const bytes = new Uint8Array(length);
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-    return bytes;
+export function sanitizeDesktopFile(raw: unknown): DesktopFileRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<DesktopFileRecord>;
+
+  const id = sanitizeEntityId(obj.id);
+  if (!id) return null;
+
+  const kind: DesktopFileKind | null =
+    obj.kind === 'text' || obj.kind === 'image' ? obj.kind : null;
+  if (!kind) return null;
+
+  const name = sanitizeFileName(obj.name, kind);
+
+  let content = '';
+  if (kind === 'text') {
+    if (typeof obj.content !== 'string') return null;
+    content = obj.content.replace(/\u0000/g, '').slice(0, MAX_TEXT_FILE_CHARS);
+  } else {
+    const safeImg = sanitizeImageUrl(obj.content, {
+      maxDataUrlLength: MAX_IMAGE_FILE_DATA_URL_LENGTH,
+    });
+    if (!safeImg) return null;
+    content = safeImg;
   }
-  for (let i = 0; i < length; i += 1) {
-    bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return bytes;
+
+  const now = Date.now();
+  const createdAt =
+    typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) && obj.createdAt > 0
+      ? Math.round(obj.createdAt)
+      : now;
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+      ? Math.round(obj.updatedAt)
+      : createdAt;
+
+  return {
+    id,
+    name,
+    kind,
+    content,
+    createdBy: sanitizeNickname(obj.createdBy),
+    updatedBy: sanitizeNickname(obj.updatedBy, sanitizeNickname(obj.createdBy)),
+    createdAt,
+    updatedAt,
+  };
 }
 
-export function generateRoomCode(): string {
-  const adjectives = ['retro', 'pixel', 'teal', 'vapor', 'turbo', 'cyber', 'classic', 'win98'];
-  const nouns = ['desk', 'sala', 'club', 'lab', 'zone', 'room', 'hub', 'wave'];
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const bytes = getCryptoRandomBytes(8);
-  const adj = adjectives[bytes[0] % adjectives.length];
-  const noun = nouns[bytes[1] % nouns.length];
-  let suffix = '';
-  for (let i = 2; i < 8; i += 1) {
-    suffix += alphabet[bytes[i] % alphabet.length];
+export function sanitizePostItColor(raw: unknown): PostItColor {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().toLowerCase();
+    if (VALID_POSTIT_COLORS.has(trimmed as PostItPresetColor)) {
+      return trimmed as PostItPresetColor;
+    }
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(trimmed)) {
+      return sanitizeHexColor(trimmed, '#fff69b') as PostItColor;
+    }
   }
-  return `${adj}-${noun}-${suffix}`;
+  return 'yellow';
+}
+
+export function sanitizePostIt(raw: unknown): PostItRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<PostItRecord>;
+
+  const id = sanitizeEntityId(obj.id);
+  if (!id) return null;
+
+  const rawText = typeof obj.text === 'string' ? obj.text : '';
+  const text = rawText
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .slice(0, MAX_POSTIT_CHARS);
+
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+      ? Math.round(obj.updatedAt)
+      : Date.now();
+
+  return {
+    id,
+    text,
+    color: sanitizePostItColor(obj.color),
+    x: Math.round(clampNumber(obj.x, 0, 4000, 140)),
+    y: Math.round(clampNumber(obj.y, 0, 4000, 40)),
+    width: Math.round(
+      clampNumber(obj.width, MIN_POSTIT_WIDTH, MAX_POSTIT_WIDTH, DEFAULT_POSTIT_WIDTH),
+    ),
+    height: Math.round(
+      clampNumber(obj.height, MIN_POSTIT_HEIGHT, MAX_POSTIT_HEIGHT, DEFAULT_POSTIT_HEIGHT),
+    ),
+    author: sanitizeNickname(obj.author),
+    updatedAt,
+  };
 }
