@@ -20,7 +20,9 @@ export type IconName =
   | 'file-gif'
   | 'postit'
   | 'paint'
-  | 'image-viewer';
+  | 'image-viewer'
+  | 'chat'
+  | 'nudge';
 
 interface WinIconProps {
   name: IconName | string;
@@ -266,6 +268,42 @@ export const WinIcon: React.FC<WinIconProps> = ({ name, size = 16 }) => {
           <rect x="20" y="10" width="4" height="4" fill="#ffdd00" />
           <polygon points="7,23 13,14 19,23" fill="#008000" />
           <polygon points="15,23 20,16 25,23" fill="#00a040" />
+        </svg>
+      );
+
+    case 'chat':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <path
+            d="M3 5 H22 V18 H12 L7 22 V18 H3 Z"
+            fill="#8fd8ff"
+            stroke="#000000"
+            strokeWidth="2"
+            strokeLinejoin="miter"
+          />
+          <rect x="6" y="9" width="12" height="2" fill="#000080" />
+          <rect x="6" y="13" width="8" height="2" fill="#000080" />
+          <path
+            d="M12 14 H29 V25 H25 V29 L20 25 H12 Z"
+            fill="#c9f7c5"
+            stroke="#000000"
+            strokeWidth="2"
+            strokeLinejoin="miter"
+          />
+          <rect x="15" y="18" width="10" height="2" fill="#006020" />
+          <rect x="15" y="21" width="7" height="2" fill="#006020" />
+        </svg>
+      );
+
+    case 'nudge':
+      return (
+        <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <polygon
+            points="9,1 3,9 8,9 6,15 13,7 8,7"
+            fill="#ffdd00"
+            stroke="#000000"
+            strokeWidth="1.2"
+          />
         </svg>
       );
 

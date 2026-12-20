@@ -42,6 +42,16 @@ export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
           type="button"
           className="w98-start-item"
           role="menuitem"
+          onClick={() => launch('chat')}
+        >
+          <WinIcon name="chat" size={20} />
+          <span>Messenger</span>
+        </button>
+
+        <button
+          type="button"
+          className="w98-start-item"
+          role="menuitem"
           onClick={() => launch('room-board')}
         >
           <WinIcon name="board" size={20} />

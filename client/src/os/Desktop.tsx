@@ -41,8 +41,26 @@ interface DesktopProps {
 
 const ICON_HIT_W = 74;
 const ICON_HIT_H = 68;
+const GRID_PAD = 14;
+const CELL_W = 86;
+const CELL_H = 82;
+const ICON_W = 74;
+const ICON_H = 74;
 const TOUCH_LONG_PRESS_MS = 500;
 const TOUCH_DOUBLE_TAP_MS = 450;
+
+function readInitialDesktopSize(): { width: number; height: number } {
+  if (typeof window === 'undefined') {
+    return { width: 1280, height: 690 };
+  }
+  const vw = window.visualViewport?.width ?? window.innerWidth;
+  const vh = window.visualViewport?.height ?? window.innerHeight;
+  const taskbarH = vw <= 640 ? 36 : 30;
+  return {
+    width: Math.max(200, Math.round(vw)),
+    height: Math.max(160, Math.round(vh - taskbarH)),
+  };
+}
 
 function rectsIntersect(
   a: { left: number; top: number; width: number; height: number },
@@ -104,12 +122,106 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const [importConflict, setImportConflict] = useState<ImportConflictState | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [desktopSize, setDesktopSize] = useState(readInitialDesktopSize);
 
   const desktopRef = useRef<HTMLElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
-  const iconsRef = useRef(desktopIcons);
-  iconsRef.current = desktopIcons;
   const lastTouchTapRef = useRef<{ iconId: string; time: number } | null>(null);
+
+  // Track usable desktop area on browser zoom / viewport resize
+  useEffect(() => {
+    const updateSize = () => {
+      const el = desktopRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setDesktopSize({
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          });
+          return;
+        }
+      }
+      setDesktopSize(readInitialDesktopSize());
+    };
+
+    updateSize();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && desktopRef.current) {
+      ro = new ResizeObserver(updateSize);
+      ro.observe(desktopRef.current);
+    }
+
+    window.addEventListener('resize', updateSize);
+    window.visualViewport?.addEventListener('resize', updateSize);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateSize);
+      window.visualViewport?.removeEventListener('resize', updateSize);
+    };
+  }, []);
+
+  // Purely visual auto-reflow: keeps overflowing icons inside usable desktop area
+  // (e.g. during browser zoom) without overwriting Yjs positions for larger screens.
+  const visualIcons = useMemo<DesktopIconConfig[]>(() => {
+    const { width, height } = desktopSize;
+    const maxX = Math.max(4, width - ICON_W - 4);
+    const maxY = Math.max(4, height - ICON_H - 4);
+    const maxRows = Math.max(1, Math.floor((height - GRID_PAD - 4) / CELL_H));
+    const maxCols = Math.max(1, Math.floor((width - GRID_PAD - 4) / CELL_W));
+
+    const placed: { x: number; y: number }[] = [];
+    const overflow: DesktopIconConfig[] = [];
+    const result = new Map<string, DesktopIconConfig>();
+
+    for (const icon of desktopIcons) {
+      const fits =
+        icon.x >= 4 &&
+        icon.x + ICON_W <= width - 4 &&
+        icon.y >= 4 &&
+        icon.y + ICON_H <= height - 4;
+      if (fits) {
+        placed.push({ x: icon.x, y: icon.y });
+        result.set(icon.id, icon);
+      } else {
+        overflow.push(icon);
+      }
+    }
+
+    for (const icon of overflow) {
+      let chosenX = Math.min(maxX, Math.max(4, icon.x));
+      let chosenY = Math.min(maxY, Math.max(4, icon.y));
+      let found = false;
+
+      for (let col = 0; col < maxCols + 4 && !found; col += 1) {
+        for (let row = 0; row < maxRows; row += 1) {
+          const cx = GRID_PAD + col * CELL_W;
+          const cy = GRID_PAD + row * CELL_H;
+          if (cx > maxX || cy > maxY) continue;
+          const collides = placed.some(
+            (p) => Math.abs(p.x - cx) < 56 && Math.abs(p.y - cy) < 56,
+          );
+          if (!collides) {
+            chosenX = cx;
+            chosenY = cy;
+            found = true;
+            break;
+          }
+        }
+      }
+
+      const clampedX = Math.max(4, Math.min(maxX, chosenX));
+      const clampedY = Math.max(4, Math.min(maxY, chosenY));
+      placed.push({ x: clampedX, y: clampedY });
+      result.set(icon.id, { ...icon, x: clampedX, y: clampedY });
+    }
+
+    return desktopIcons.map((icon) => result.get(icon.id) ?? icon);
+  }, [desktopIcons, desktopSize]);
+
+  const iconsRef = useRef(visualIcons);
+  iconsRef.current = visualIcons;
 
   // Sync local marquee box and icon selection in real time via Awareness
   useEffect(() => {
@@ -598,7 +710,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
         style={{ display: 'none' }}
         onChange={handleDesktopImportChange}
       />
-      {desktopIcons.map((icon) => {
+      {visualIcons.map((icon) => {
         const isSelected = selectedIconIds.includes(icon.id);
         const remoteSelectors = remoteSelectionsByIcon.get(icon.id) ?? [];
         const isRemoteSelected = remoteSelectors.length > 0;
@@ -742,6 +854,17 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
             }}
           >
             <span>Novo Bloco de Notas</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('chat');
+              setContextMenu(null);
+            }}
+          >
+            <span>Messenger</span>
           </button>
           <button
             type="button"

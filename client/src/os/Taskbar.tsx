@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { WindowConfig } from '@winboos/shared';
+import { useChatUnread } from '../apps/chat/useChatSync';
 import { getAppDefinition, type AppId } from '../apps/registry';
 import { WinIcon } from '../assets/icons';
 import { useOS } from './store';
@@ -46,6 +47,7 @@ export const Taskbar: React.FC<TaskbarProps> = ({
   } = useOS();
   const [clock, setClock] = useState<string>(() => formatClock(new Date()));
   const [taskMenu, setTaskMenu] = useState<TaskbarContextMenuState | null>(null);
+  const { unreadCount: chatUnreadCount } = useChatUnread();
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -134,12 +136,15 @@ export const Taskbar: React.FC<TaskbarProps> = ({
         <div className="w98-taskbar-windows" role="list">
           {windows.map((win) => {
             const isActive = !win.minimized && win.id === activeWindowId;
+            const showChatUnread = win.appId === 'chat' && chatUnreadCount > 0 && !isActive;
             return (
               <button
                 key={win.id}
                 type="button"
                 role="listitem"
-                className={`w98-btn w98-task-btn ${isActive ? 'is-active' : ''}`}
+                className={`w98-btn w98-task-btn ${isActive ? 'is-active' : ''} ${
+                  showChatUnread ? 'has-unread' : ''
+                }`}
                 title={`${win.title} (${win.scope === 'shared' ? 'Sala' : 'Local'}) - botão direito para mais opções`}
                 onClick={() => {
                   setTaskMenu(null);
@@ -150,12 +155,47 @@ export const Taskbar: React.FC<TaskbarProps> = ({
               >
                 <WinIcon name={win.icon} size={14} />
                 <span className="w98-task-btn-label">{win.title}</span>
+                {showChatUnread && (
+                  <span
+                    className="w98-task-badge"
+                    aria-label={`${chatUnreadCount} mensagens não lidas`}
+                  >
+                    {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
         <div className="w98-tray">
+          <button
+            type="button"
+            className="w98-tray-btn w98-tray-chat-btn"
+            title={
+              chatUnreadCount > 0
+                ? `Winboos Messenger (${chatUnreadCount} não ${chatUnreadCount === 1 ? 'lida' : 'lidas'})`
+                : 'Winboos Messenger (Chat & DM)'
+            }
+            aria-label={
+              chatUnreadCount > 0
+                ? `Winboos Messenger com ${chatUnreadCount} mensagens não lidas`
+                : 'Winboos Messenger (Chat & DM)'
+            }
+            onClick={() => {
+              setTaskMenu(null);
+              onCloseStartMenu();
+              openApp('chat');
+            }}
+          >
+            <WinIcon name="chat" size={14} />
+            {chatUnreadCount > 0 && (
+              <span className="w98-tray-chat-badge">
+                {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             className="w98-tray-btn"

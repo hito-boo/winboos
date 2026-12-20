@@ -859,6 +859,11 @@ export class RoomSyncSession {
       for (const key of Array.from(paintMeta.keys())) {
         paintMeta.delete(key);
       }
+
+      const chatMessages = this.doc.getArray(YDOC_KEYS.CHAT_MESSAGES);
+      if (chatMessages.length > 0) {
+        chatMessages.delete(0, chatMessages.length);
+      }
     });
   }
 

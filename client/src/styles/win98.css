@@ -835,6 +835,77 @@ a.w98-btn {
   padding: 1px 5px 0 7px;
 }
 
+.w98-task-btn.has-unread {
+  background: #ff9c2a;
+  color: #000000;
+  font-weight: bold;
+  animation: w98-task-flash 1.1s steps(2, end) infinite;
+}
+
+@keyframes w98-task-flash {
+  0% {
+    background: #ff9c2a;
+    color: #000000;
+  }
+  50% {
+    background: var(--w98-navy);
+    color: #ffffff;
+  }
+  100% {
+    background: #ff9c2a;
+    color: #000000;
+  }
+}
+
+.w98-task-badge {
+  margin-left: auto;
+  padding: 0 4px;
+  min-width: 16px;
+  height: 14px;
+  line-height: 13px;
+  text-align: center;
+  background: #cc0000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  font-size: 9px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.w98-tray-chat-btn {
+  position: relative;
+}
+
+.w98-tray-chat-badge {
+  padding: 0 3px;
+  min-width: 14px;
+  height: 13px;
+  line-height: 12px;
+  text-align: center;
+  background: #cc0000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  font-size: 9px;
+  font-weight: bold;
+}
+
+/* MSN Nudge Shake Animation */
+.w98-nudge-shake {
+  animation: w98-msn-nudge 620ms linear 1;
+}
+
+@keyframes w98-msn-nudge {
+  0% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-7px, -4px, 0); }
+  25% { transform: translate3d(7px, 4px, 0); }
+  37% { transform: translate3d(-6px, 5px, 0); }
+  50% { transform: translate3d(6px, -5px, 0); }
+  62% { transform: translate3d(-5px, -3px, 0); }
+  75% { transform: translate3d(5px, 3px, 0); }
+  88% { transform: translate3d(-3px, 2px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
 .w98-task-btn-label {
   white-space: nowrap;
   overflow: hidden;

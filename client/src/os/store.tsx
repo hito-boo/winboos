@@ -82,6 +82,7 @@ const BASE_DESKTOP_ICONS: readonly Omit<DesktopIconConfig, 'x' | 'y'>[] = [
   { id: 'icon-cursor', appId: 'cursor-settings', label: 'Cursor', icon: 'mouse', scope: 'local' },
   { id: 'icon-logon', appId: 'logon', label: 'Sala / Logon', icon: 'logon', scope: 'local' },
   { id: 'icon-project-info', appId: 'project-info', label: 'Sobre', icon: 'info', scope: 'local' },
+  { id: 'icon-chat', appId: 'chat', label: 'Messenger', icon: 'chat', scope: 'shared' },
   { id: 'icon-room-board', appId: 'room-board', label: 'Mural da Sala', icon: 'board', scope: 'shared' },
   { id: 'icon-notepad', appId: 'notepad', label: 'Bloco de Notas', icon: 'notepad', scope: 'shared' },
   { id: 'icon-postit', appId: 'postit', label: 'Post-it', icon: 'postit', scope: 'shared' },
@@ -100,7 +101,7 @@ function getDesktopGridMetrics(): { vw: number; vh: number; maxRows: number } {
     typeof window !== 'undefined'
       ? Math.max(240, (window.visualViewport?.height ?? window.innerHeight) - taskbarH)
       : 720;
-  const maxRows = Math.max(1, Math.floor((vh - 20) / DESKTOP_CELL_H));
+  const maxRows = Math.max(1, Math.floor((vh - DESKTOP_GRID_PAD - 4) / DESKTOP_CELL_H));
   return { vw, vh, maxRows };
 }
 
