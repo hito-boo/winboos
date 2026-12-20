@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  MAX_DESKTOP_FILES,
   MAX_FILE_NAME_LENGTH,
   sanitizeFileName,
+  type DesktopFileKind,
   type DesktopIconConfig,
   type MarqueeBox,
   type RemotePresence,
@@ -10,6 +12,7 @@ import type { AppId } from '../apps/registry';
 import { PostItLayer } from '../apps/notepad/PostItLayer';
 import { createPostIt } from '../apps/notepad/usePostItsSync';
 import { WinIcon } from '../assets/icons';
+import { importDesktopFileFromPC } from './fileImport';
 import { useOS } from './store';
 import { getWallpaperStyle } from './wallpapers';
 import { WindowManager } from './WindowManager';
@@ -21,6 +24,14 @@ type ContextMenuState =
 interface RenameDialogState {
   fileId: string;
   value: string;
+  error: string | null;
+}
+
+interface ImportConflictState {
+  existingId: string;
+  kind: DesktopFileKind;
+  content: string;
+  nameInput: string;
   error: string | null;
 }
 
@@ -70,11 +81,14 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     ydoc,
     userProfile,
     wallpaper,
+    windows,
     desktopIcons,
     desktopFiles,
     remoteUsers,
     openApp,
+    closeAllWindows,
     openDesktopFile,
+    saveDesktopFile,
     renameDesktopFile,
     downloadDesktopFile,
     deleteDesktopFile,
@@ -87,9 +101,12 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(null);
+  const [importConflict, setImportConflict] = useState<ImportConflictState | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const desktopRef = useRef<HTMLElement | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const iconsRef = useRef(desktopIcons);
   iconsRef.current = desktopIcons;
   const lastTouchTapRef = useRef<{ iconId: string; time: number } | null>(null);
@@ -149,8 +166,8 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
   }, []);
 
   const openDesktopContextMenuAt = (clientX: number, clientY: number) => {
-    const menuW = 186;
-    const menuH = 240;
+    const menuW = 218;
+    const menuH = 296;
     const taskbarH = window.innerWidth <= 640 ? 36 : 30;
     const x = Math.min(clientX, window.innerWidth - menuW - 6);
     const y = Math.min(clientY, window.innerHeight - taskbarH - menuH - 6);
@@ -472,6 +489,99 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
     setRenameDialog(null);
   };
 
+  const handleDesktopImportChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const result = await importDesktopFileFromPC(file);
+    if (!result.ok) {
+      setImportError(result.error);
+      return;
+    }
+
+    const existing = desktopFiles.find(
+      (f) => f.kind === result.kind && f.name.toLowerCase() === result.name.toLowerCase(),
+    );
+
+    if (existing) {
+      setImportConflict({
+        existingId: existing.id,
+        kind: result.kind,
+        content: result.content,
+        nameInput: result.name,
+        error: null,
+      });
+      return;
+    }
+
+    const saved = saveDesktopFile({
+      name: result.name,
+      kind: result.kind,
+      content: result.content,
+    });
+    if (!saved) {
+      setImportError(`Limite atingido: máximo de ${MAX_DESKTOP_FILES} arquivos por sala.`);
+    }
+  };
+
+  const handleConfirmImportOverwrite = () => {
+    if (!importConflict) return;
+    const saved = saveDesktopFile({
+      id: importConflict.existingId,
+      name: importConflict.nameInput,
+      kind: importConflict.kind,
+      content: importConflict.content,
+    });
+    if (!saved) {
+      setImportConflict((prev) =>
+        prev ? { ...prev, error: 'Não foi possível substituir o arquivo.' } : null,
+      );
+      return;
+    }
+    setImportConflict(null);
+  };
+
+  const handleConfirmImportRenamed = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importConflict) return;
+    const trimmed = importConflict.nameInput.trim();
+    if (!trimmed) {
+      setImportConflict((prev) => (prev ? { ...prev, error: 'Digite um nome válido.' } : null));
+      return;
+    }
+    const safeName = sanitizeFileName(trimmed, importConflict.kind);
+    const conflict = desktopFiles.find(
+      (f) => f.kind === importConflict.kind && f.name.toLowerCase() === safeName.toLowerCase(),
+    );
+    if (conflict) {
+      setImportConflict((prev) =>
+        prev
+          ? {
+              ...prev,
+              existingId: conflict.id,
+              error: `Já existe "${conflict.name}". Clique em Substituir ou informe outro nome.`,
+            }
+          : null,
+      );
+      return;
+    }
+    const saved = saveDesktopFile({
+      name: safeName,
+      kind: importConflict.kind,
+      content: importConflict.content,
+    });
+    if (!saved) {
+      setImportConflict((prev) =>
+        prev
+          ? { ...prev, error: `Limite atingido: máximo de ${MAX_DESKTOP_FILES} arquivos por sala.` }
+          : null,
+      );
+      return;
+    }
+    setImportConflict(null);
+  };
+
   return (
     <main
       ref={desktopRef}
@@ -481,6 +591,13 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       onContextMenu={handleContextMenu}
       aria-label="Área de Trabalho Winboos 98"
     >
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".txt,.png,.gif,text/plain,image/png,image/gif"
+        style={{ display: 'none' }}
+        onChange={handleDesktopImportChange}
+      />
       {desktopIcons.map((icon) => {
         const isSelected = selectedIconIds.includes(icon.id);
         const remoteSelectors = remoteSelectionsByIcon.get(icon.id) ?? [];
@@ -637,6 +754,29 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
           >
             <span>Mural da Sala</span>
           </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('paint');
+              setContextMenu(null);
+            }}
+          >
+            <span>Paint</span>
+          </button>
+          <div className="w98-context-sep" />
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              importInputRef.current?.click();
+            }}
+          >
+            <span>Importar arquivo (TXT/PNG/GIF)...</span>
+          </button>
           <div className="w98-context-sep" />
           <button
             type="button"
@@ -657,6 +797,19 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
           >
             <span>Atualizar</span>
           </button>
+          {windows.length > 1 && (
+            <button
+              type="button"
+              className="w98-context-item"
+              role="menuitem"
+              onClick={() => {
+                closeAllWindows();
+                setContextMenu(null);
+              }}
+            >
+              <span>Fechar todas as janelas ({windows.length})</span>
+            </button>
+          )}
           <div className="w98-context-sep" />
           <button
             type="button"
@@ -845,6 +998,166 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
               </div>
             </div>
           </form>
+        </div>
+      )}
+      {importConflict && (
+        <div
+          className="winboos-modal-backdrop"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setImportConflict(null)}
+        >
+          <form
+            className="w98-window is-active"
+            style={{ position: 'relative', width: '100%', maxWidth: 360 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar Substituição de Arquivo"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleConfirmImportRenamed}
+          >
+            <div className="w98-titlebar">
+              <div className="w98-titlebar-left">
+                <WinIcon
+                  name={
+                    importConflict.kind === 'gif'
+                      ? 'file-gif'
+                      : importConflict.kind === 'image'
+                        ? 'file-png'
+                        : 'file-txt'
+                  }
+                  size={14}
+                />
+                <span className="w98-titlebar-title">Arquivo já existente</span>
+              </div>
+              <div className="w98-titlebar-controls">
+                <button
+                  type="button"
+                  className="w98-win-btn"
+                  aria-label="Fechar"
+                  onClick={() => setImportConflict(null)}
+                >
+                  <WinIcon name="close" size={10} />
+                </button>
+              </div>
+            </div>
+
+            <div className="w98-window-body">
+              <div className="w98-col" style={{ gap: 8 }}>
+                <div
+                  style={{
+                    padding: '5px 7px',
+                    background: '#ffffe1',
+                    border: '1px solid #998714',
+                    lineHeight: 1.35,
+                  }}
+                  role="alert"
+                >
+                  <strong>Atenção:</strong> já existe um arquivo com este nome na Área de Trabalho.
+                  Você pode substituí-lo ou informar um novo nome abaixo:
+                </div>
+
+                <label className="w98-col" style={{ gap: 4 }}>
+                  <span>Nome do arquivo importado:</span>
+                  <input
+                    type="text"
+                    className="w98-input"
+                    value={importConflict.nameInput}
+                    maxLength={MAX_FILE_NAME_LENGTH}
+                    onChange={(e) =>
+                      setImportConflict((prev) =>
+                        prev ? { ...prev, nameInput: e.target.value, error: null } : null,
+                      )
+                    }
+                    autoFocus
+                  />
+                </label>
+
+                {importConflict.error && (
+                  <div
+                    style={{
+                      padding: '4px 6px',
+                      background: '#ffe0e0',
+                      border: '1px solid #990000',
+                      color: '#660000',
+                      fontSize: 10,
+                    }}
+                  >
+                    {importConflict.error}
+                  </div>
+                )}
+
+                <div className="w98-dialog-footer" style={{ marginTop: 2, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="w98-btn is-default"
+                    onClick={handleConfirmImportOverwrite}
+                  >
+                    Substituir
+                  </button>
+                  <button type="submit" className="w98-btn">
+                    Salvar com novo nome
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-btn"
+                    onClick={() => setImportConflict(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {importError && (
+        <div
+          className="winboos-modal-backdrop"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setImportError(null)}
+        >
+          <div
+            className="w98-window is-active"
+            style={{ position: 'relative', width: '100%', maxWidth: 340 }}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Aviso de Importação"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w98-titlebar">
+              <div className="w98-titlebar-left">
+                <WinIcon name="info" size={14} />
+                <span className="w98-titlebar-title">Importação de Arquivo</span>
+              </div>
+              <div className="w98-titlebar-controls">
+                <button
+                  type="button"
+                  className="w98-win-btn"
+                  aria-label="Fechar"
+                  onClick={() => setImportError(null)}
+                >
+                  <WinIcon name="close" size={10} />
+                </button>
+              </div>
+            </div>
+
+            <div className="w98-window-body">
+              <div className="w98-col" style={{ gap: 10 }}>
+                <div style={{ lineHeight: 1.4 }}>{importError}</div>
+                <div className="w98-dialog-footer" style={{ marginTop: 0 }}>
+                  <button
+                    type="button"
+                    className="w98-btn is-default"
+                    onClick={() => setImportError(null)}
+                    autoFocus
+                  >
+                    OK
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </main>

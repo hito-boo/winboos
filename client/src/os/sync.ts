@@ -56,7 +56,7 @@ export const LOCAL_ICON_MOVE_ORIGIN = 'local-icon-move';
 
 const SYNC_THROTTLE_MS = 28;
 const POINTER_THROTTLE_MS = 28;
-const VALID_FILE_ICONS: ReadonlySet<string> = new Set(['file-txt', 'file-png']);
+const VALID_FILE_ICONS: ReadonlySet<string> = new Set(['file-txt', 'file-png', 'file-gif']);
 
 export function resolveWsUrl(): string {
   const envUrl = import.meta.env.VITE_WS_URL;
@@ -374,6 +374,7 @@ export class RoomSyncSession {
 
   private pushLocalAwarenessNow(): void {
     if (this.destroyed) return;
+    const prevState = (this.provider.awareness.getLocalState() ?? {}) as Record<string, unknown>;
     const payload: AwarenessUserState = {
       userId: this.localProfile.userId,
       nickname: this.localProfile.nickname || 'Visitante98',
@@ -385,7 +386,10 @@ export class RoomSyncSession {
       selectedIconIds: [...this.selectionState.selectedIconIds],
       updatedAt: Date.now(),
     };
-    this.provider.awareness.setLocalState(payload);
+    this.provider.awareness.setLocalState({
+      ...prevState,
+      ...payload,
+    });
     const now = performance.now();
     this.lastPointerFlushAt = now;
     this.lastSelectionFlushAt = now;
@@ -580,18 +584,38 @@ export class RoomSyncSession {
   }
 
   public deleteSharedWindow(windowId: string): void {
-    if (this.destroyed) return;
-    this.pendingWindowWrites.delete(windowId);
+    this.deleteSharedWindows([windowId]);
+  }
+
+  public deleteSharedWindows(windowIds: readonly string[]): void {
+    if (this.destroyed || windowIds.length === 0) return;
+    for (const id of windowIds) {
+      this.pendingWindowWrites.delete(id);
+    }
     this.doc.transact(() => {
-      const existing = this.windowsMap.get(windowId);
-      this.windowsMap.delete(windowId);
-      // Release ephemeral Y.Text draft when closing an unsaved Notepad window
-      if (existing && existing.appId === 'notepad' && !existing.fileId) {
-        const draftText = this.doc.getText(getNotepadDraftDocKey(windowId));
-        if (draftText.length > 0) {
-          draftText.delete(0, draftText.length);
+      for (const windowId of windowIds) {
+        const existing = this.windowsMap.get(windowId);
+        this.windowsMap.delete(windowId);
+        // Release ephemeral Y.Text draft when closing an unsaved Notepad window
+        if (existing && existing.appId === 'notepad' && !existing.fileId) {
+          const draftText = this.doc.getText(getNotepadDraftDocKey(windowId));
+          if (draftText.length > 0) {
+            draftText.delete(0, draftText.length);
+          }
         }
       }
+    });
+  }
+
+  public setAllSharedWindowsMinimized(minimized: boolean): void {
+    if (this.destroyed) return;
+    this.pendingWindowWrites.clear();
+    this.doc.transact(() => {
+      this.windowsMap.forEach((win, winId) => {
+        if (win && win.minimized !== minimized) {
+          this.windowsMap.set(winId, { ...win, minimized });
+        }
+      });
     });
   }
 
@@ -766,14 +790,21 @@ export class RoomSyncSession {
         this.iconsMap.delete(iconId);
       }
 
-      // Reset any open shared window that was displaying this deleted file
+      // Handle any open shared window that was displaying this deleted file
       this.windowsMap.forEach((win, winId) => {
         if (win && win.fileId === fileId) {
           const normalized = normalizeAppId(win.appId);
           const def = normalized ? getAppDefinition(normalized) : undefined;
+          if (def?.id === 'image-viewer') {
+            this.windowsMap.delete(winId);
+            return;
+          }
           const nextWin: WindowConfig = {
             ...win,
-            title: def?.id === 'notepad' ? 'Sem título - Bloco de Notas' : (def?.title ?? 'Bloco de Notas'),
+            title:
+              def?.id === 'notepad'
+                ? 'Sem título - Bloco de Notas'
+                : (def?.title ?? 'Bloco de Notas'),
           };
           delete nextWin.fileId;
           this.windowsMap.set(winId, nextWin);
@@ -818,6 +849,15 @@ export class RoomSyncSession {
       const scratchpad = this.doc.getText(YDOC_KEYS.SCRATCHPAD);
       if (scratchpad.length > 0) {
         scratchpad.delete(0, scratchpad.length);
+      }
+
+      const paintOps = this.doc.getArray(YDOC_KEYS.PAINT_OPS);
+      if (paintOps.length > 0) {
+        paintOps.delete(0, paintOps.length);
+      }
+      const paintMeta = this.doc.getMap(YDOC_KEYS.PAINT_META);
+      for (const key of Array.from(paintMeta.keys())) {
+        paintMeta.delete(key);
       }
     });
   }

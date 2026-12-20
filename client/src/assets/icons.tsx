@@ -17,7 +17,10 @@ export type IconName =
   | 'notepad'
   | 'file-txt'
   | 'file-png'
-  | 'postit';
+  | 'file-gif'
+  | 'postit'
+  | 'paint'
+  | 'image-viewer';
 
 interface WinIconProps {
   name: IconName | string;
@@ -209,6 +212,60 @@ export const WinIcon: React.FC<WinIconProps> = ({ name, size = 16 }) => {
           <rect x="19" y="14" width="3" height="3" fill="#ffdd00" />
           <polygon points="10,24 14,17 18,24" fill="#008000" />
           <polygon points="15,24 19,19 22,24" fill="#00a040" />
+        </svg>
+      );
+
+    case 'file-gif':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <polygon
+            points="6,3 20,3 26,9 26,29 6,29"
+            fill="#ffffff"
+            stroke="#000000"
+            strokeWidth="2"
+            strokeLinejoin="miter"
+          />
+          <polygon points="20,3 20,9 26,9" fill="#c0c0c0" stroke="#000000" strokeWidth="1.5" />
+          <rect x="9" y="11" width="14" height="9" fill="#202060" stroke="#000000" strokeWidth="1" />
+          <rect x="11" y="13" width="3" height="3" fill="#ff55aa" />
+          <rect x="15" y="14" width="3" height="3" fill="#55ffff" />
+          <rect x="19" y="13" width="2" height="3" fill="#ffff55" />
+          <rect x="8" y="21" width="16" height="6" fill="#008080" />
+          <text
+            x="16"
+            y="26"
+            textAnchor="middle"
+            fill="#ffffff"
+            fontSize="5.5"
+            fontWeight="bold"
+            fontFamily="MS Sans Serif, Arial, sans-serif"
+          >
+            GIF
+          </text>
+        </svg>
+      );
+
+    case 'paint':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <rect x="5" y="14" width="17" height="14" fill="#e6e6e6" stroke="#000000" strokeWidth="2" />
+          <rect x="5" y="14" width="17" height="4" fill="#c0c0c0" stroke="#000000" strokeWidth="1" />
+          <rect x="8" y="20" width="4" height="4" fill="#ff2020" />
+          <rect x="13" y="20" width="4" height="4" fill="#20a030" />
+          <rect x="10" y="23" width="4" height="3" fill="#1868d8" />
+          <polygon points="18,4 28,6 21,18 15,15" fill="#f0c010" stroke="#000000" strokeWidth="1.5" />
+          <polygon points="15,15 21,18 14,22" fill="#ff3366" stroke="#000000" strokeWidth="1.5" />
+        </svg>
+      );
+
+    case 'image-viewer':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <rect x="3" y="5" width="26" height="22" fill="#c0c0c0" stroke="#000000" strokeWidth="2" />
+          <rect x="6" y="8" width="20" height="16" fill="#8fd8ff" stroke="#404040" strokeWidth="1" />
+          <rect x="20" y="10" width="4" height="4" fill="#ffdd00" />
+          <polygon points="7,23 13,14 19,23" fill="#008000" />
+          <polygon points="15,23 20,16 25,23" fill="#00a040" />
         </svg>
       );
 

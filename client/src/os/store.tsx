@@ -38,7 +38,11 @@ import {
 } from '@winboos/shared';
 import { getAppDefinition, type AppId } from '../apps/registry';
 import { createPostIt } from '../apps/notepad/usePostItsSync';
+import { emitWinboosToast } from './RoomNotifications';
 import { RoomSyncSession } from './sync';
+
+const SHARED_WINDOW_BURST_LIMIT = 6;
+const SHARED_WINDOW_BURST_WINDOW_MS = 8000;
 
 const LOCAL_PROFILE_KEY = 'winboos:v1:local-profile';
 const SESSION_ACTIVE_KEY = 'winboos:v1:session-active';
@@ -81,6 +85,7 @@ const BASE_DESKTOP_ICONS: readonly Omit<DesktopIconConfig, 'x' | 'y'>[] = [
   { id: 'icon-room-board', appId: 'room-board', label: 'Mural da Sala', icon: 'board', scope: 'shared' },
   { id: 'icon-notepad', appId: 'notepad', label: 'Bloco de Notas', icon: 'notepad', scope: 'shared' },
   { id: 'icon-postit', appId: 'postit', label: 'Post-it', icon: 'postit', scope: 'shared' },
+  { id: 'icon-paint', appId: 'paint', label: 'Paint', icon: 'paint', scope: 'shared' },
 ];
 
 export const SYSTEM_DESKTOP_ICON_IDS: ReadonlySet<string> = new Set(
@@ -292,6 +297,10 @@ interface OSContextValue {
     meta: { title?: string; fileId?: string | null },
   ) => void;
   closeWindow: (windowId: string) => void;
+  closeAllWindows: () => void;
+  closeWindowsByApp: (appId: AppId) => void;
+  minimizeAllWindows: () => void;
+  restoreAllWindows: () => void;
   focusWindow: (windowId: string) => void;
   minimizeWindow: (windowId: string) => void;
   toggleMaximizeWindow: (windowId: string) => void;
@@ -345,6 +354,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const localWindowsRef = useRef<WindowConfig[]>(localWindows);
   localWindowsRef.current = localWindows;
   const cascadeCounterRef = useRef<number>(0);
+  const sharedWindowOpenTimesRef = useRef<number[]>([]);
 
   useEffect(() => {
     if (hasLoggedIn) {
@@ -545,8 +555,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
     }
 
-    if (def.scope === 'shared' && currentShared.length >= MAX_SHARED_WINDOWS) {
-      return;
+    if (def.scope === 'shared') {
+      if (currentShared.length >= MAX_SHARED_WINDOWS) {
+        emitWinboosToast(
+          `Limite de ${MAX_SHARED_WINDOWS} janelas compartilhadas atingido. Feche algumas janelas.`,
+        );
+        return;
+      }
+
+      const now = Date.now();
+      const recentOpens = sharedWindowOpenTimesRef.current.filter(
+        (ts) => now - ts < SHARED_WINDOW_BURST_WINDOW_MS,
+      );
+      if (recentOpens.length >= SHARED_WINDOW_BURST_LIMIT) {
+        sharedWindowOpenTimesRef.current = recentOpens;
+        emitWinboosToast(
+          'Muitas janelas abertas rápido demais! Aguarde alguns segundos antes de abrir mais.',
+        );
+        return;
+      }
+      recentOpens.push(now);
+      sharedWindowOpenTimesRef.current = recentOpens;
     }
 
     const vw =
@@ -681,6 +710,60 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return;
     }
     setLocalWindows((prev) => prev.filter((w) => w.id !== windowId));
+  }, []);
+
+  const closeAllWindows = useCallback(() => {
+    const sharedIds = sharedStateRef.current.windows.map((w) => w.id);
+    if (sharedIds.length > 0) {
+      if (syncRef.current) {
+        syncRef.current.deleteSharedWindows(sharedIds);
+      } else {
+        setSharedState((prev) => ({ ...prev, windows: [] }));
+      }
+    }
+    setLocalWindows([]);
+  }, []);
+
+  const closeWindowsByApp = useCallback((appId: AppId) => {
+    const matchingSharedIds = sharedStateRef.current.windows
+      .filter((w) => w.appId === appId)
+      .map((w) => w.id);
+    if (matchingSharedIds.length > 0) {
+      if (syncRef.current) {
+        syncRef.current.deleteSharedWindows(matchingSharedIds);
+      } else {
+        const removeSet = new Set(matchingSharedIds);
+        setSharedState((prev) => ({
+          ...prev,
+          windows: prev.windows.filter((w) => !removeSet.has(w.id)),
+        }));
+      }
+    }
+    setLocalWindows((prev) => prev.filter((w) => w.appId !== appId));
+  }, []);
+
+  const minimizeAllWindows = useCallback(() => {
+    if (syncRef.current) {
+      syncRef.current.setAllSharedWindowsMinimized(true);
+    } else {
+      setSharedState((prev) => ({
+        ...prev,
+        windows: prev.windows.map((w) => ({ ...w, minimized: true })),
+      }));
+    }
+    setLocalWindows((prev) => prev.map((w) => ({ ...w, minimized: true })));
+  }, []);
+
+  const restoreAllWindows = useCallback(() => {
+    if (syncRef.current) {
+      syncRef.current.setAllSharedWindowsMinimized(false);
+    } else {
+      setSharedState((prev) => ({
+        ...prev,
+        windows: prev.windows.map((w) => ({ ...w, minimized: false })),
+      }));
+    }
+    setLocalWindows((prev) => prev.map((w) => ({ ...w, minimized: false })));
   }, []);
 
   const focusWindow = useCallback(
@@ -887,9 +970,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const pos = findFreeDesktopCell(currentIcons);
       newIcon = {
         id: `icon-${fileId}`,
-        appId: record.kind === 'text' ? 'notepad' : 'notepad',
+        appId: record.kind === 'text' ? 'notepad' : 'image-viewer',
         label: record.name,
-        icon: record.kind === 'image' ? 'file-png' : 'file-txt',
+        icon: record.kind === 'gif' ? 'file-gif' : record.kind === 'image' ? 'file-png' : 'file-txt',
         scope: 'shared',
         fileId: record.id,
         x: pos.x,
@@ -977,6 +1060,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           fileId: file.id,
           initialTitle: `${file.name} - Bloco de Notas`,
         });
+        return;
+      }
+      if (file.kind === 'image' || file.kind === 'gif') {
+        openApp('image-viewer', {
+          fileId: file.id,
+          initialTitle: `${file.name} - Visualizador de Imagens`,
+        });
       }
     },
     [openApp],
@@ -1000,10 +1090,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return;
     }
 
-    // Future v0.3.1 image download support (strictly validated data URL)
-    if (file.kind === 'image') {
+    if (file.kind === 'image' || file.kind === 'gif') {
       const safeImage = sanitizeImageUrl(file.content);
-      if (!safeImage || !safeImage.startsWith('data:image/')) return;
+      const expectedPrefix =
+        file.kind === 'gif' ? 'data:image/gif;base64,' : 'data:image/png;base64,';
+      if (!safeImage || !safeImage.startsWith(expectedPrefix)) return;
       const link = document.createElement('a');
       link.href = safeImage;
       link.download = safeFileName;
@@ -1047,6 +1138,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       openApp,
       updateWindowMeta,
       closeWindow,
+      closeAllWindows,
+      closeWindowsByApp,
+      minimizeAllWindows,
+      restoreAllWindows,
       focusWindow,
       minimizeWindow,
       toggleMaximizeWindow,
@@ -1088,6 +1183,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       openApp,
       updateWindowMeta,
       closeWindow,
+      closeAllWindows,
+      closeWindowsByApp,
+      minimizeAllWindows,
+      restoreAllWindows,
       focusWindow,
       minimizeWindow,
       toggleMaximizeWindow,

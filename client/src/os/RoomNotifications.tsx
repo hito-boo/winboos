@@ -2,9 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { WinIcon } from '../assets/icons';
 import { useOS } from './store';
 
+export const WINBOOS_TOAST_EVENT = 'winboos:toast';
+
+export function emitWinboosToast(message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(WINBOOS_TOAST_EVENT, { detail: { message } }));
+}
+
 interface RoomToast {
   id: number;
-  kind: 'join' | 'leave';
+  kind: 'join' | 'leave' | 'info';
   message: string;
 }
 
@@ -99,6 +106,26 @@ export const RoomNotifications: React.FC = () => {
   }, [hasLoggedIn, remoteUsers]);
 
   useEffect(() => {
+    if (!hasLoggedIn) return;
+    const handleCustomToast = (event: Event) => {
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
+      if (!message) return;
+      const toast: RoomToast = {
+        id: nextToastIdRef.current++,
+        kind: 'info',
+        message,
+      };
+      setToasts((prev) => [...prev, toast].slice(-4));
+      const timerId = window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== toast.id));
+      }, TOAST_DURATION_MS);
+      timersRef.current.push(timerId);
+    };
+    window.addEventListener(WINBOOS_TOAST_EVENT, handleCustomToast);
+    return () => window.removeEventListener(WINBOOS_TOAST_EVENT, handleCustomToast);
+  }, [hasLoggedIn]);
+
+  useEffect(() => {
     return () => clearTimers();
   }, []);
 
@@ -109,10 +136,10 @@ export const RoomNotifications: React.FC = () => {
       {toasts.map((toast) => (
         <div key={toast.id} className="w98-toast" role="status">
           <span
-            className={`w98-toast-dot ${toast.kind === 'join' ? 'is-join' : 'is-leave'}`}
+            className={`w98-toast-dot is-${toast.kind}`}
             aria-hidden="true"
           />
-          <WinIcon name="users" size={14} />
+          <WinIcon name={toast.kind === 'info' ? 'info' : 'users'} size={14} />
           <span>{toast.message}</span>
         </div>
       ))}

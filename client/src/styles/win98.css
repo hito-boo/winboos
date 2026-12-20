@@ -1286,6 +1286,10 @@ a.w98-btn {
   background: #e02020;
 }
 
+.w98-toast-dot.is-info {
+  background: #1084d0;
+}
+
 /* Classic Win98 Statusbar */
 .w98-statusbar {
   display: flex;

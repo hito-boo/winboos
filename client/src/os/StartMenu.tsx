@@ -9,7 +9,14 @@ interface StartMenuProps {
 }
 
 export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
-  const { openApp, arrangeDesktopIcons, resetSession, logoutToLoginScreen } = useOS();
+  const {
+    windows,
+    openApp,
+    closeAllWindows,
+    arrangeDesktopIcons,
+    resetSession,
+    logoutToLoginScreen,
+  } = useOS();
 
   if (!isOpen) return null;
 
@@ -61,6 +68,16 @@ export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
           <span>Post-it (Novo)</span>
         </button>
 
+        <button
+          type="button"
+          className="w98-start-item"
+          role="menuitem"
+          onClick={() => launch('paint')}
+        >
+          <WinIcon name="paint" size={20} />
+          <span>Paint</span>
+        </button>
+
         <div className="w98-start-sep" />
 
         <button
@@ -104,6 +121,21 @@ export const StartMenu: React.FC<StartMenuProps> = ({ isOpen, onClose }) => {
         </button>
 
         <div className="w98-start-sep" />
+
+        {windows.length > 1 && (
+          <button
+            type="button"
+            className="w98-start-item"
+            role="menuitem"
+            onClick={() => {
+              closeAllWindows();
+              onClose();
+            }}
+          >
+            <WinIcon name="close" size={14} />
+            <span>Fechar todas as janelas ({windows.length})</span>
+          </button>
+        )}
 
         <button
           type="button"
