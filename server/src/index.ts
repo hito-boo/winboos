@@ -240,7 +240,9 @@ function getOrCreateRoom(roomCode: string): RoomSession {
       const message = encoding.toUint8Array(encoder);
 
       for (const conn of room.conns.keys()) {
-        sendBinary(conn, message);
+        if (conn !== origin) {
+          sendBinary(conn, message);
+        }
       }
     },
   );
