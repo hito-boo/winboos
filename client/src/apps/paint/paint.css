@@ -4,7 +4,6 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  margin: -8px;
   background: var(--w98-surface);
   position: relative;
   user-select: none;

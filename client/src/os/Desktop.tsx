@@ -701,6 +701,11 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
       style={getWallpaperStyle(wallpaper)}
       onPointerDown={handleDesktopPointerDown}
       onContextMenu={handleContextMenu}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        if (el.scrollTop !== 0) el.scrollTop = 0;
+        if (el.scrollLeft !== 0) el.scrollLeft = 0;
+      }}
       aria-label="Área de Trabalho Winboos 98"
     >
       <input

@@ -32,6 +32,7 @@ body,
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   overscroll-behavior: none;
   font-family: var(--w98-font);
   font-size: 11px;
@@ -432,6 +433,7 @@ textarea {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   overscroll-behavior: none;
 }
 
@@ -439,6 +441,7 @@ textarea {
   position: absolute;
   inset: 0 0 calc(var(--taskbar-height) + var(--safe-bottom)) 0;
   overflow: hidden;
+  overflow: clip;
   background-color: var(--w98-desktop);
   touch-action: none;
 }
@@ -700,6 +703,15 @@ a.w98-btn {
   background: var(--w98-surface);
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+}
+
+.w98-window[data-app-id='notepad'] .w98-window-body,
+.w98-window[data-app-id='paint'] .w98-window-body,
+.w98-window[data-app-id='chat'] .w98-window-body,
+.w98-window[data-app-id='image-viewer'] .w98-window-body {
+  padding: 0;
+  overflow: hidden;
+  overflow: clip;
 }
 
 /* Resize handles */
