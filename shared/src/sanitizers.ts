@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_POSTIT_HEIGHT,
   DEFAULT_POSTIT_WIDTH,
+  MAX_CHAT_MESSAGE_CHARS,
   MAX_FILE_NAME_LENGTH,
   MAX_GIF_FILE_DATA_URL_LENGTH,
   MAX_IMAGE_FILE_DATA_URL_LENGTH,
@@ -33,6 +34,8 @@ import {
   PAINT_CANVAS_HEIGHT,
   PAINT_CANVAS_WIDTH,
   POSTIT_COLOR_ORDER,
+  type ChatMessageKind,
+  type ChatMessageRecord,
   type DesktopFileKind,
   type DesktopFileRecord,
   type PaintOperation,
@@ -84,6 +87,13 @@ const VALID_PAINT_TOOLS: ReadonlySet<PaintTool> = new Set([
   'rect',
   'ellipse',
   'fill',
+]);
+
+const VALID_CHAT_KINDS: ReadonlySet<ChatMessageKind> = new Set([
+  'message',
+  'action',
+  'nudge',
+  'system',
 ]);
 
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
@@ -533,5 +543,54 @@ export function sanitizePaintPreview(raw: unknown): PaintPreview | null {
     to,
     filled: Boolean(obj.filled),
     updatedAt,
+  };
+}
+
+export function sanitizeChatMessage(raw: unknown): ChatMessageRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<ChatMessageRecord>;
+
+  const id = sanitizeEntityId(obj.id);
+  if (!id) return null;
+
+  const kind: ChatMessageKind =
+    typeof obj.kind === 'string' && VALID_CHAT_KINDS.has(obj.kind as ChatMessageKind)
+      ? (obj.kind as ChatMessageKind)
+      : 'message';
+
+  const rawText = typeof obj.text === 'string' ? obj.text : '';
+  const text = rawText
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CHAT_MESSAGE_CHARS);
+
+  if (!text) return null;
+
+  const userId =
+    typeof obj.userId === 'string'
+      ? obj.userId.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 64)
+      : '';
+
+  const targetUserId =
+    typeof obj.targetUserId === 'string'
+      ? obj.targetUserId.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 64)
+      : '';
+  const targetAuthor = targetUserId ? sanitizeNickname(obj.targetAuthor, '') : '';
+
+  const createdAt =
+    typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) && obj.createdAt > 0
+      ? Math.round(obj.createdAt)
+      : Date.now();
+
+  return {
+    id,
+    userId: userId || 'anon',
+    author: sanitizeNickname(obj.author),
+    authorColor: sanitizeHexColor(obj.authorColor, '#000080'),
+    kind,
+    text,
+    ...(targetUserId ? { targetUserId, ...(targetAuthor ? { targetAuthor } : undefined) } : undefined),
+    createdAt,
   };
 }

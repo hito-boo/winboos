@@ -108,6 +108,7 @@ export const YDOC_KEYS = {
   POSTITS: 'postits',
   PAINT_OPS: 'paint-ops',
   PAINT_META: 'paint-meta',
+  CHAT_MESSAGES: 'chat-messages',
 } as const;
 
 export const MAX_NICKNAME_LENGTH = 24;

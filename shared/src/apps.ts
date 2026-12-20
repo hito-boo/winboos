@@ -238,3 +238,24 @@ export const PAINT_PALETTE_28: readonly string[] = [
   '#ff0080',
   '#ff8040',
 ] as const;
+
+// Collaborative Retro Chat (MSN / mIRC)
+export type ChatMessageKind = 'message' | 'action' | 'nudge' | 'system';
+
+export interface ChatMessageRecord {
+  id: string;
+  userId: string;
+  author: string;
+  authorColor: string;
+  kind: ChatMessageKind;
+  text: string;
+  targetUserId?: string;
+  targetAuthor?: string;
+  createdAt: number;
+}
+
+export const MAX_CHAT_MESSAGES = 300;
+export const MAX_CHAT_MESSAGE_CHARS = 500;
+export const CHAT_NUDGE_COOLDOWN_MS = 10_000;
+export const CHAT_SEND_BURST_LIMIT = 6;
+export const CHAT_SEND_BURST_WINDOW_MS = 5_000;
