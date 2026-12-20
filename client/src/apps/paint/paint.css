@@ -1,0 +1,385 @@
+/* Collaborative MS Paint 98 (isolated app styles) */
+
+.w98-paint {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: -8px;
+  background: var(--w98-surface);
+  position: relative;
+  user-select: none;
+}
+
+.w98-paint-menubar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--w98-shadow);
+  box-shadow: 0 1px 0 var(--w98-highlight);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+}
+
+.w98-paint-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+}
+
+.w98-paint-toolbox {
+  width: 64px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+  background: var(--w98-surface);
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow);
+}
+
+.w98-paint-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.w98-paint-tool-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: var(--w98-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-highlight),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-surface-light);
+}
+
+.w98-paint-tool-btn.is-active {
+  background: repeating-conic-gradient(#c0c0c0 0% 25%, #dfdfdf 0% 50%) 50% / 2px 2px;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-dark),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-shadow);
+}
+
+.w98-paint-options-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 3px;
+  background: var(--w98-surface);
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow);
+}
+
+.w98-paint-size-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.w98-paint-size-btn {
+  width: 100%;
+  height: 15px;
+  border: none;
+  background: transparent;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.w98-paint-size-btn.is-active {
+  background: var(--w98-navy);
+}
+
+.w98-paint-size-line {
+  width: 100%;
+  background: #000000;
+  display: block;
+}
+
+.w98-paint-size-btn.is-active .w98-paint-size-line {
+  background: #ffffff;
+}
+
+.w98-paint-fill-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.w98-paint-fill-btn {
+  width: 100%;
+  height: 18px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.w98-paint-fill-btn.is-active {
+  background: var(--w98-navy);
+}
+
+.w98-paint-canvas-area {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #808080;
+  padding: 6px;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-dark);
+}
+
+.w98-paint-stage {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 3 / 2;
+  max-height: 100%;
+  background: #ffffff;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4);
+  touch-action: none;
+}
+
+.w98-paint-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.w98-paint-canvas-overlay {
+  pointer-events: none;
+}
+
+.w98-paint-palette-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--w98-highlight);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.w98-paint-active-color {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  background: var(--w98-surface);
+  padding: 4px;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-highlight),
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-surface-light),
+    inset 2px 2px 0 var(--w98-dark);
+}
+
+.w98-paint-active-swatch {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #000000;
+  display: block;
+}
+
+.w98-paint-palette-28 {
+  display: grid;
+  grid-template-columns: repeat(14, 16px);
+  gap: 2px;
+}
+
+.w98-paint-swatch {
+  width: 16px;
+  height: 15px;
+  border: none;
+  padding: 0;
+  box-shadow:
+    inset 1px 1px 0 #000000,
+    inset -1px -1px 0 #ffffff;
+}
+
+.w98-paint-swatch.is-selected {
+  outline: 2px solid #000080;
+  outline-offset: -1px;
+  z-index: 1;
+}
+
+.w98-paint-custom-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.w98-paint-banner {
+  margin: 0 4px 3px;
+  padding: 3px 7px;
+  background: #ffffe1;
+  border: 1px solid #808080;
+  color: #000000;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.w98-paint-statusbar {
+  padding: 0 4px 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.w98-paint-dialog-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  z-index: 40;
+}
+
+.w98-paint-dialog {
+  width: 100%;
+  max-width: 340px;
+  background: var(--w98-surface);
+  padding: 3px;
+  box-shadow:
+    inset -1px -1px 0 var(--w98-dark),
+    inset 1px 1px 0 var(--w98-surface-light),
+    inset -2px -2px 0 var(--w98-shadow),
+    inset 2px 2px 0 var(--w98-highlight),
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.w98-paint-dialog-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.w98-paint-dialog-warning {
+  padding: 5px 7px;
+  background: #ffffe1;
+  border: 1px solid #998714;
+  color: #000000;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.w98-paint-dialog-error {
+  padding: 4px 6px;
+  background: #ffe0e0;
+  border: 1px solid #990000;
+  color: #660000;
+  font-size: 10px;
+}
+
+@media (max-width: 640px) {
+  .w98-paint-main {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .w98-paint-toolbox {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+  }
+
+  .w98-paint-tool-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+
+  .w98-paint-tool-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .w98-paint-options-box {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 5px;
+  }
+
+  .w98-paint-size-presets {
+    flex-direction: row;
+    gap: 3px;
+  }
+
+  .w98-paint-size-btn {
+    width: 20px;
+    height: 20px;
+  }
+
+  .w98-paint-fill-toggle {
+    flex-direction: row;
+  }
+
+  .w98-paint-fill-btn {
+    width: 24px;
+    height: 20px;
+  }
+
+  .w98-paint-canvas-area {
+    padding: 4px;
+  }
+
+  .w98-paint-palette-28 {
+    grid-template-columns: repeat(14, 1fr);
+    flex: 1;
+    min-width: 210px;
+  }
+
+  .w98-paint-swatch {
+    width: 100%;
+    height: 17px;
+  }
+
+  .w98-paint-custom-picker {
+    margin-left: 0;
+  }
+
+  .w98-paint-statusbar {
+    flex-wrap: wrap;
+  }
+}

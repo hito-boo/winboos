@@ -7,6 +7,7 @@ import {
   sanitizeFileName,
 } from '@winboos/shared';
 import { WinIcon } from '../../assets/icons';
+import { importTextFileFromPC } from '../../os/fileImport';
 import { useOS } from '../../os/store';
 import type { AppComponentProps } from '../registry';
 import { useNotepadSync } from './useNotepadSync';
@@ -31,6 +32,7 @@ export const NotepadApp: React.FC<AppComponentProps> = ({ windowId, fileId }) =>
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const menubarRef = useRef<HTMLDivElement | null>(null);
+  const importTxtInputRef = useRef<HTMLInputElement | null>(null);
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [wordWrap, setWordWrap] = useState<boolean>(true);
@@ -184,6 +186,26 @@ export const NotepadApp: React.FC<AppComponentProps> = ({ windowId, fileId }) =>
     setNotice(`Download iniciado: ${filename}`);
   };
 
+  const handleImportTxtChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const result = await importTextFileFromPC(file);
+    if (!result.ok) {
+      setNotice(result.error);
+      return;
+    }
+
+    setTextValue(result.content);
+    setNotice(
+      result.truncated
+        ? `Importado ${result.name} (truncado ao limite de ${maxChars} caracteres).`
+        : `Texto importado de ${result.name}!`,
+    );
+    textareaRef.current?.focus();
+  };
+
   const handleClear = () => {
     setOpenMenu(null);
     clearText();
@@ -241,6 +263,13 @@ export const NotepadApp: React.FC<AppComponentProps> = ({ windowId, fileId }) =>
 
   return (
     <div className="w98-notepad">
+      <input
+        ref={importTxtInputRef}
+        type="file"
+        accept=".txt,text/plain"
+        style={{ display: 'none' }}
+        onChange={handleImportTxtChange}
+      />
       <div className="w98-notepad-menubar" ref={menubarRef} role="menubar" aria-label="Menu do Bloco de Notas">
         <div className="w98-menubar-group">
           <button
@@ -296,6 +325,21 @@ export const NotepadApp: React.FC<AppComponentProps> = ({ windowId, fileId }) =>
                   <span>Salvar na Área de Trabalho...</span>
                 </span>
                 <span className="w98-menubar-shortcut">Ctrl+S</span>
+              </button>
+
+              <button
+                type="button"
+                className="w98-menubar-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  importTxtInputRef.current?.click();
+                }}
+              >
+                <span className="w98-menubar-item-main">
+                  <span className="w98-menubar-check" />
+                  <span>Importar .txt do PC...</span>
+                </span>
               </button>
 
               <button

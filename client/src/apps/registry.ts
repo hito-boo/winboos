@@ -3,9 +3,11 @@ import type { AppScope } from '@winboos/shared';
 import { AboutApp } from './about/AboutApp';
 import { CursorSettingsApp } from './cursor-settings/CursorSettingsApp';
 import { DisplayPropertiesApp } from './display-properties/DisplayPropertiesApp';
+import { ImageViewerApp } from './image-viewer/ImageViewerApp';
 import { ProjectInfoApp } from './info/ProjectInfoApp';
 import { LogonApp } from './logon/LogonApp';
 import { NotepadApp } from './notepad/NotepadApp';
+import { PaintApp } from './paint/PaintApp';
 import { RoomBoardApp } from './room-board/RoomBoardApp';
 
 export interface AppComponentProps {
@@ -22,7 +24,9 @@ export type AppId =
   | 'project-info'
   | 'room-board'
   | 'notepad'
-  | 'postit';
+  | 'postit'
+  | 'paint'
+  | 'image-viewer';
 
 export interface AppDefinition {
   id: AppId;
@@ -146,6 +150,32 @@ export const APP_REGISTRY: Record<AppId, AppDefinition> = {
     singleton: false,
     actionOnly: true,
     component: ActionOnlyPlaceholder,
+  },
+  paint: {
+    id: 'paint',
+    title: 'Paint',
+    icon: 'paint',
+    scope: 'shared',
+    defaultWidth: 680,
+    defaultHeight: 510,
+    minWidth: 360,
+    minHeight: 320,
+    resizable: true,
+    singleton: true,
+    component: PaintApp,
+  },
+  'image-viewer': {
+    id: 'image-viewer',
+    title: 'Visualizador de Imagens',
+    icon: 'image-viewer',
+    scope: 'shared',
+    defaultWidth: 540,
+    defaultHeight: 430,
+    minWidth: 300,
+    minHeight: 250,
+    resizable: true,
+    singleton: false,
+    component: ImageViewerApp,
   },
 };
 
