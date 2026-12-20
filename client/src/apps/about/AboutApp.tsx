@@ -45,7 +45,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <div>
           <div style={{ fontSize: 15, fontWeight: 'bold' }}>Winboos 98</div>
           <div style={{ fontSize: 11, opacity: 0.92 }}>
-            Desktop Retrô Colaborativo - v0.3.1 (Paint, Visualizador .png/.gif &amp; Importação)
+            Desktop Retrô Colaborativo - v0.3.2 (Winboos Messenger: Chat &amp; DM)
           </div>
         </div>
       </div>
@@ -113,30 +113,16 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
         <button
           type="button"
           className="w98-btn"
+          onClick={() => openApp('chat')}
+        >
+          Chat / Messenger
+        </button>
+        <button
+          type="button"
+          className="w98-btn"
           onClick={() => openApp('room-board')}
         >
           Mural da Sala
-        </button>
-        <button
-          type="button"
-          className="w98-btn"
-          onClick={() => openApp('notepad')}
-        >
-          Bloco de Notas
-        </button>
-        <button
-          type="button"
-          className="w98-btn"
-          onClick={() => openApp('postit')}
-        >
-          Novo Post-it
-        </button>
-        <button
-          type="button"
-          className="w98-btn"
-          onClick={() => openApp('paint')}
-        >
-          Paint
         </button>
         <button
           type="button"
@@ -150,7 +136,7 @@ export const AboutApp: React.FC<AppComponentProps> = ({ onClose }) => {
           className="w98-btn"
           onClick={() => openApp('cursor-settings')}
         >
-          Personalizar Cursor
+          Propriedades de Cursor
         </button>
         <button
           type="button"

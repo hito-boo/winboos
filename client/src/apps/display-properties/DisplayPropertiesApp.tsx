@@ -313,6 +313,8 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                 <button
                   type="button"
                   className="w98-btn w98-btn-sm"
+                  disabled={draft.type === 'solid'}
+                  title="Remove a imagem ou preset atual e deixa o fundo apenas com a cor sólida selecionada"
                   onClick={() =>
                     setDraft((prev) => ({
                       ...prev,
@@ -320,7 +322,7 @@ export const DisplayPropertiesApp: React.FC<AppComponentProps> = ({ onClose }) =
                     }))
                   }
                 >
-                  Usar apenas cor sólida
+                  Remover papel de parede
                 </button>
               </div>
             </div>

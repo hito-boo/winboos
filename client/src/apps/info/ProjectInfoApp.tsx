@@ -16,8 +16,8 @@ const FEATURES = [
     desc: 'Ambiente compartilhado por link via WebSockets + Yjs para ver janelas, wallpaper, ícones e cursores dos amigos ao vivo.',
   },
   {
-    name: 'Bloco de Notas, Paint, Post-its & Arquivos',
-    desc: 'Edição de texto multi-janela, Paint colaborativo retrô, Post-its redimensionáveis, importação segura de .txt/.png/.gif e Visualizador de Imagens no Desktop (Chat retrô em breve).',
+    name: 'Mini-Apps Colaborativos & Arquivos',
+    desc: 'Bloco de Notas multi-janela, Mural da Sala, Post-its redimensionáveis, Paint colaborativo com Balde de Tinta, Visualizador de Imagens com Zoom, importação segura de .txt/.png/.gif e Chat retrô estilo MSN/mIRC.',
   },
 ] as const;
 

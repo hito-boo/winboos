@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { AppScope } from '@winboos/shared';
 import { AboutApp } from './about/AboutApp';
+import { ChatApp } from './chat/ChatApp';
 import { CursorSettingsApp } from './cursor-settings/CursorSettingsApp';
 import { DisplayPropertiesApp } from './display-properties/DisplayPropertiesApp';
 import { ImageViewerApp } from './image-viewer/ImageViewerApp';
@@ -26,7 +27,8 @@ export type AppId =
   | 'notepad'
   | 'postit'
   | 'paint'
-  | 'image-viewer';
+  | 'image-viewer'
+  | 'chat';
 
 export interface AppDefinition {
   id: AppId;
@@ -176,6 +178,19 @@ export const APP_REGISTRY: Record<AppId, AppDefinition> = {
     resizable: true,
     singleton: false,
     component: ImageViewerApp,
+  },
+  chat: {
+    id: 'chat',
+    title: 'Winboos Messenger',
+    icon: 'chat',
+    scope: 'shared',
+    defaultWidth: 600,
+    defaultHeight: 450,
+    minWidth: 360,
+    minHeight: 310,
+    resizable: true,
+    singleton: true,
+    component: ChatApp,
   },
 };
 
