@@ -279,7 +279,7 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
 
   const openDesktopContextMenuAt = (clientX: number, clientY: number) => {
     const menuW = 218;
-    const menuH = 296;
+    const menuH = windows.length > 1 ? 344 : 320;
     const taskbarH = window.innerWidth <= 640 ? 36 : 30;
     const x = Math.min(clientX, window.innerWidth - menuW - 6);
     const y = Math.min(clientY, window.innerHeight - taskbarH - menuH - 6);
@@ -838,28 +838,93 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
             type="button"
             className="w98-context-item"
             role="menuitem"
-            onClick={() => {
-              createPostIt(ydoc, {
-                author: userProfile.nickname,
-                x: contextMenu.desktopX,
-                y: contextMenu.desktopY,
-              });
-              setContextMenu(null);
-            }}
+            onClick={triggerRefresh}
           >
-            <span>Novo Post-it</span>
+            <span>Atualizar</span>
           </button>
           <button
             type="button"
             className="w98-context-item"
             role="menuitem"
             onClick={() => {
-              openApp('notepad');
+              arrangeDesktopIcons();
               setContextMenu(null);
             }}
           >
-            <span>Novo Bloco de Notas</span>
+            <span>Organizar Ícones</span>
           </button>
+          {windows.length > 1 && (
+            <button
+              type="button"
+              className="w98-context-item"
+              role="menuitem"
+              onClick={() => {
+                closeAllWindows();
+                setContextMenu(null);
+              }}
+            >
+              <span>Fechar todas as janelas ({windows.length})</span>
+            </button>
+          )}
+          <div className="w98-context-sep" />
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('logon', { centered: true });
+              setContextMenu(null);
+            }}
+          >
+            <span>Sala / Logon...</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('cursor-settings');
+              setContextMenu(null);
+            }}
+          >
+            <span>Personalizar Cursor...</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('display-properties');
+              setContextMenu(null);
+            }}
+          >
+            <span>Personalizar Vídeo...</span>
+          </button>
+          <div className="w98-context-sep" />
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              importInputRef.current?.click();
+            }}
+          >
+            <span>Importar arquivo (TXT/PNG/GIF)...</span>
+          </button>
+          <div className="w98-context-sep" />
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              openApp('project-info');
+              setContextMenu(null);
+            }}
+          >
+            <span>Sobre o Winboos...</span>
+          </button>
+          <div className="w98-context-sep" />
           <button
             type="button"
             className="w98-context-item"
@@ -887,102 +952,37 @@ export const Desktop: React.FC<DesktopProps> = ({ onDesktopInteract }) => {
             className="w98-context-item"
             role="menuitem"
             onClick={() => {
+              openApp('notepad');
+              setContextMenu(null);
+            }}
+          >
+            <span>Novo Bloco de Notas</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
+              createPostIt(ydoc, {
+                author: userProfile.nickname,
+                x: contextMenu.desktopX,
+                y: contextMenu.desktopY,
+              });
+              setContextMenu(null);
+            }}
+          >
+            <span>Novo Post-it</span>
+          </button>
+          <button
+            type="button"
+            className="w98-context-item"
+            role="menuitem"
+            onClick={() => {
               openApp('paint');
               setContextMenu(null);
             }}
           >
             <span>Paint</span>
-          </button>
-          <div className="w98-context-sep" />
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              setContextMenu(null);
-              importInputRef.current?.click();
-            }}
-          >
-            <span>Importar arquivo (TXT/PNG/GIF)...</span>
-          </button>
-          <div className="w98-context-sep" />
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              arrangeDesktopIcons();
-              setContextMenu(null);
-            }}
-          >
-            <span>Organizar Ícones</span>
-          </button>
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={triggerRefresh}
-          >
-            <span>Atualizar</span>
-          </button>
-          {windows.length > 1 && (
-            <button
-              type="button"
-              className="w98-context-item"
-              role="menuitem"
-              onClick={() => {
-                closeAllWindows();
-                setContextMenu(null);
-              }}
-            >
-              <span>Fechar todas as janelas ({windows.length})</span>
-            </button>
-          )}
-          <div className="w98-context-sep" />
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              openApp('cursor-settings');
-              setContextMenu(null);
-            }}
-          >
-            <span>Personalizar Cursor...</span>
-          </button>
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              openApp('logon', { centered: true });
-              setContextMenu(null);
-            }}
-          >
-            <span>Sala / Logon...</span>
-          </button>
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              openApp('project-info');
-              setContextMenu(null);
-            }}
-          >
-            <span>Sobre o Winboos...</span>
-          </button>
-          <div className="w98-context-sep" />
-          <button
-            type="button"
-            className="w98-context-item"
-            role="menuitem"
-            onClick={() => {
-              openApp('display-properties');
-              setContextMenu(null);
-            }}
-          >
-            <span>Propriedades...</span>
           </button>
         </div>
       )}
