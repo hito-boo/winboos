@@ -67,7 +67,11 @@ Desktop retrô colaborativo no navegador inspirado no **Windows 98**, feito para
 - [x] **`v0.3.0` - Base Modular, Arquivos no Desktop, Bloco de Notas & Post-its:** Contratos divididos por domínio (`os.ts`, `apps.ts`, `sanitizers.ts`), store desacoplado, sistema de arquivos virtual `.txt` no Desktop, Bloco de Notas Win98 colaborativo e Post-its coloridos sobre a Área de Trabalho.
 - [x] **`v0.3.1` - Paint Retrô Colaborativo, Visualizador `.png`/`.gif` & Importação de Arquivos:** Mini-app de desenho compartilhado estilo MS Paint 98 (`Awareness` + `Y.Array`), salvamento `.png` no Desktop, Visualizador de Imagens `.png`/`.gif` e importação segura de `.txt`/`.png`/`.gif` no Desktop, Bloco de Notas e Paint.
 - [x] **`v0.3.2` - Winboos Messenger (Chat da Sala & DMs):** Mensagens em tempo real com canal `# Chat da Sala` e DMs privadas entre participantes, lista online, 10 emoticons pixel-art, `/me`, indicador "digitando...", *Chamar Atenção* (tremida MSN com cooldown e silenciar), badge de não lidas na Barra de Tarefas/bandeja e reflow automático dos ícones no zoom do navegador.
-- [ ] **`v1.0.0` - Polimento, Sons & Deploy:** Efeitos sonoros retrô, interações extras (incluindo expansão criativa da caixa de seleção múltipla do Desktop) e publicação online.
+- [ ] **`v0.4.0` - Winboos Pet:** Mascote coletivo pixel-art compartilhado na sala com interações em grupo (alimentar, brincar, carinho com o cursor e reações a eventos do ambiente).
+- [ ] **`v0.5.0` - Tier List Colaborativa:** Ranking interativo em tempo real aproveitando imagens `.png`/`.gif` do Desktop e cards criados na hora pela sala.
+- [ ] **`v0.6.0` - Prompt de Comando Social (`C:\WINBOOS>`):** Terminal MS-DOS retrô com comandos divertidos e *easter eggs* interativos para a sala.
+- [ ] **`v0.7.0` - Efeitos Sonoros Retrô & Winboos Jukebox:** Sons clássicos Win98 opcionais com controle na bandeja, seguidos por uma caixinha retrô (abrível/minimizável) com fila compartilhada de áudio/vídeo.
+- [ ] **`v0.8.0` - Interações Orgânicas do Ambiente:** Interações espontâneas fora de aplicativos, diretamente no Desktop e entre cursores (captura de cursor pela caixa de seleção múltipla, emotes rápidos e mais).
 
 ---
 
